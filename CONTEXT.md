@@ -2,7 +2,11 @@
 
 **Studente**: chi usa il sito per studiare; nessun account, tutto vive nel suo browser.
 
-**Domanda iniziale**: ciò da cui parte una Lezione: testo scritto, appunti, PDF o foto caricati dallo Studente.
+**Domanda iniziale**: ciò da cui parte una Lezione: testo scritto, eventualmente con un Allegato.
+
+**Allegato**: il PDF o l'immagine (appunti, slide, foto) che lo Studente carica con la Domanda iniziale. Può essere incluso a scelta nel File di lezione.
+
+**File di lezione**: una Lezione esportata come singolo file `.blackboard.json`, da passare ai compagni o aggiungere come Lezione di classe.
 
 **Lezione**: una spiegazione completa alla Lavagna generata a partire da una Domanda iniziale; è una sequenza ordinata di Passi.
 
