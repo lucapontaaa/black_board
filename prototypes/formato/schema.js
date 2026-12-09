@@ -36,13 +36,15 @@ export const LESSON_SCHEMA = {
   type: 'object', additionalProperties: false, required: ['titolo', 'passi'],
   properties: {
     titolo: { type: 'string' },
-    passi: { type: 'array', minItems: 5, maxItems: 9, items: {
+    // niente minItems/maxItems: su elenchi annidati Gemini rifiuta lo schema ("too many states").
+    // La densità la chiede il prompt e la controlla toBoardLesson.
+    passi: { type: 'array', items: {
       type: 'object', additionalProperties: false, required: ['titolo', 'parlato', 'domanda', 'disegni'],
       properties: {
         titolo: { type: 'string', description: 'Titolo breve del passo per il piano della lezione.' },
         parlato: { type: 'string', description: 'Cosa dice il tutor in questo passo: 1-3 frasi, al massimo ~50 parole, linguaggio parlato.' },
         domanda: { type: 'boolean', description: 'true se il passo termina con una domanda allo studente e il tutor deve aspettare la risposta.' },
-        disegni: { type: 'array', minItems: 3, maxItems: 9, items: op },
+        disegni: { type: 'array', items: op },
       },
     } },
   },
@@ -155,7 +157,11 @@ export function toBoardLesson(json) {
             fill: d.tipo === 'forma' ? fill : null }); break;
       }
     }
+    if (p.disegni.length < 3) warnings.push(`passo ${i + 1}: solo ${p.disegni.length} disegni (chiesti almeno 3)`);
     return { title: p.titolo, say: p.parlato, question: !!p.domanda, ops };
   });
+  const total = json.passi.reduce((n, p) => n + p.disegni.length, 0);
+  if (json.passi.length < 5) warnings.push(`solo ${json.passi.length} passi (chiesti almeno 5)`);
+  if (total < 22) warnings.push(`lavagna povera: ${total} disegni in tutto (chiesti almeno 22)`);
   return { lesson: { title: json.titolo, steps }, warnings };
 }
