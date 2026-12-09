@@ -8,6 +8,8 @@ export interface ArchiveScreenProps {
   strings: Strings
   store: LessonStore
   onOpen: (record: LessonRecord) => void
+  /** Apre il Ripasso di una Lezione che ce l'ha. */
+  onReview?: (record: LessonRecord) => void
   onBack: () => void
 }
 
@@ -23,7 +25,7 @@ function download(name: string, content: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
-export function ArchiveScreen({ strings: t, store, onOpen, onBack }: ArchiveScreenProps) {
+export function ArchiveScreen({ strings: t, store, onOpen, onReview, onBack }: ArchiveScreenProps) {
   const [records, setRecords] = useState<LessonRecord[] | null>(null)
   const [message, setMessage] = useState<{ text: string; error: boolean } | null>(null)
   const [withAttachment, setWithAttachment] = useState<Record<string, boolean>>({})
@@ -92,12 +94,18 @@ export function ArchiveScreen({ strings: t, store, onOpen, onBack }: ArchiveScre
                   {new Date(r.savedAt).toLocaleString()} · {languageByCode(r.language).name} · {fill(t['archive.steps'], { count: r.lesson.steps.length })}
                   {r.model && ` · ${r.model}`}
                   {r.attachment?.name && ` · 📎 ${r.attachment.name}`}
+                  {r.review?.progress.score && ` · ${fill(t['review.score'], { correct: r.review.progress.score.correct, total: r.review.progress.score.total })}`}
                 </p>
               </div>
               <div className="archive-actions">
                 <button type="button" className="primary-button" onClick={() => onOpen(r)}>
                   {t['archive.open']}
                 </button>
+                {r.review && onReview && (
+                  <button type="button" onClick={() => onReview(r)}>
+                    {t['end.review']}
+                  </button>
+                )}
                 <button type="button" onClick={() => download(fileName(r.lesson.title), exportLesson(r, withAttachment[r.id] ?? false))}>
                   ⬇ {t['archive.export']}
                 </button>

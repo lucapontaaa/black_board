@@ -108,7 +108,8 @@ body {
   cursor: pointer;
 }
 
-.page button.primary-button {
+.page button.primary-button,
+.lesson-end button.primary-button {
   background: var(--ink);
   border-color: var(--ink);
   color: #fff;

@@ -4,6 +4,7 @@ import type { Lesson } from '../format/lesson.ts'
 import { createAi, type Ai, type Dependencies, type Evaluation, type Generated, type LessonRequest, type SideSheet } from './client.ts'
 import { AiError, errorFromThrown } from './errors.ts'
 import type { EvaluationInput, SideSheetInput } from './prompts.ts'
+import type { Quiz, Review, ReviewInput } from '../review/index.ts'
 import { PROVIDERS } from './providers.ts'
 import type { Progress } from './retry.ts'
 import { canRead, route, TASKS, type ProviderAccess, type Task } from './routing.ts'
@@ -27,6 +28,8 @@ export interface Router {
   generateLesson(input: LessonRequest, options?: RouterOptions): Promise<Routed<Lesson>>
   evaluateAnswer(input: EvaluationInput, options?: RouterOptions): Promise<Routed<Evaluation>>
   sideSheet(input: SideSheetInput, options?: RouterOptions): Promise<Routed<SideSheet>>
+  review(input: ReviewInput, options?: RouterOptions): Promise<Routed<Review>>
+  moreQuiz(input: ReviewInput, options?: RouterOptions): Promise<Routed<Quiz>>
 }
 
 /** Chi fa cosa con i servizi disponibili (null: nessuno). */
@@ -116,6 +119,14 @@ export function createRouter(available: readonly ProviderAccess[], deps: Depende
 
     sideSheet(input, options = {}) {
       return attempt('sideSheet', route('sideSheet', available), (ai, o) => ai.sideSheet(input, o), options)
+    },
+
+    review(input, options = {}) {
+      return attempt('review', route('review', available), (ai, o) => ai.review(input, o), options)
+    },
+
+    moreQuiz(input, options = {}) {
+      return attempt('review', route('review', available), (ai, o) => ai.moreQuiz(input, o), options)
     },
   }
 }

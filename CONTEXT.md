@@ -40,11 +40,13 @@ _Da evitare_: popup, spiegazione extra
 
 **Ripartenza** (`ResumePoint`): il Passo, scelto dal Tutor, da cui la Lezione riprende dopo che lo Studente si è bloccato; può essere precedente a quello in cui si trovava.
 
-**Ripasso** (`Review`): ciò che segue una Lezione: Appunti e Quiz.
+**Ripasso** (`Review`): ciò che segue una Lezione, quando lo Studente lo chiede: Appunti e Quiz. Si salva con la Lezione e viaggia nel File di lezione.
 
-**Appunti** (`Notes`): il riassunto scritto di una Lezione.
+**Appunti** (`Notes`): il riassunto scritto di una Lezione, accompagnato dalla Lavagna finale di ogni Passo; si possono stampare.
 
-**Quiz** (`Quiz`): domande di verifica su una Lezione: scelta multipla, flashcard e, opzionalmente, risposte aperte corrette dall'IA.
+**Quiz** (`Quiz`): domande di verifica su una Lezione: scelta multipla, flashcard e, se lo Studente le attiva, risposte aperte corrette dall'IA. Ogni domanda viene da un Passo, che lo Studente può rivedere se sbaglia.
+
+**Altra spiegazione** (`Reexplanation`): una nuova Lezione sulla stessa Domanda iniziale, spiegata con un altro approccio; a differenza del Foglio volante rifà tutta la Lezione, non un solo Passo.
 
 **Lezione di classe** (`ClassLesson`): una Lezione esportata come file e aggiunta alla repo, consultabile da tutti senza chiamare l'IA.
 

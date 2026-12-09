@@ -1,6 +1,7 @@
 import { IDBFactory } from 'fake-indexeddb'
 import { describe, expect, it } from 'vitest'
 import { SAMPLE_LESSON } from '../format/index.ts'
+import { SAMPLE_REVIEW } from '../review/index.ts'
 import { attachmentBytes, exportLesson, fileName, importLesson, LessonFileError } from './file.ts'
 import type { LessonRecord } from './record.ts'
 import { IndexedDbStore, MemoryStore } from './store.ts'
@@ -14,6 +15,7 @@ const record = (fields: Partial<LessonRecord> = {}): LessonRecord => ({
   provider: 'claude',
   model: 'claude-opus-5-5',
   attachment: { mimeType: 'application/pdf', name: 'slide.pdf', data: 'UERGLTEuNA==' },
+  review: null,
   ...fields,
 })
 
@@ -23,6 +25,20 @@ describe('file di lezione', () => {
     const back = importLesson(exportLesson(original, true), 5000)
     expect(back).toEqual({ ...original, id: back.id, savedAt: 5000 })
     expect(back.id).not.toBe(original.id)
+  })
+
+  it('il ripasso viaggia nel file, con l’ultimo punteggio', () => {
+    const review = { ...SAMPLE_REVIEW, progress: { score: { correct: 3, total: 4, at: 99 }, unknownCards: [1, 4] } }
+    const back = importLesson(exportLesson(record({ review }), false))
+    expect(back.review).toEqual(review)
+  })
+
+  it('un ripasso rovinato nel file non impedisce di importare la lezione', () => {
+    const file = JSON.parse(exportLesson(record({ review: SAMPLE_REVIEW }), false)) as Record<string, unknown>
+    file.review = { notes: 'rotto' }
+    const back = importLesson(JSON.stringify(file))
+    expect(back.review).toBeNull()
+    expect(back.lesson.steps).toHaveLength(SAMPLE_LESSON.steps.length)
   })
 
   it('l’allegato si include solo se richiesto', () => {

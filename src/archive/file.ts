@@ -1,5 +1,6 @@
 // File di lezione (.blackboard.json): esportazione e importazione di una Lezione.
 import { FORMAT_VERSION, LessonFormatError, parseLesson } from '../format/index.ts'
+import { parseStoredReview, type Review } from '../review/index.ts'
 import { newId, type LessonRecord } from './record.ts'
 
 export const FILE_KIND = 'black_board.lesson'
@@ -17,6 +18,8 @@ export interface LessonFile {
   model: string
   steps: LessonRecord['lesson']['steps']
   attachment?: { mimeType: string; name?: string; data: string }
+  /** Campo facoltativo: i file senza Ripasso restano validi. */
+  review?: Review
 }
 
 export class LessonFileError extends Error {
@@ -35,6 +38,7 @@ export function exportLesson(record: LessonRecord, includeAttachment: boolean): 
     model: record.model,
     steps: record.lesson.steps,
   }
+  if (record.review) file.review = record.review
   if (includeAttachment && record.attachment) {
     file.attachment = { mimeType: record.attachment.mimeType, name: record.attachment.name, data: record.attachment.data }
   }
@@ -88,6 +92,7 @@ export function importLesson(content: string, now = Date.now()): LessonRecord {
     provider: text(data.provider),
     model: text(data.model),
     attachment,
+    review: parseStoredReview(data.review, lesson.steps.length),
   }
 }
 

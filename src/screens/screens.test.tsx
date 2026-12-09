@@ -90,7 +90,7 @@ describe('confronto dei servizi', () => {
     const html = renderToStaticMarkup(<SettingsScreen settings={DEFAULT_SETTINGS} strings={t} onSave={() => undefined} />)
     expect(html).toMatch(/<button[^>]*disabled[^>]*>Salva e continua/)
     expect(html).not.toContain('api-key')
-    expect(html.split(t['settings.nobody']).length - 1).toBe(4)
+    expect(html.split(t['settings.nobody']).length - 1).toBe(5)
   })
 
   it('con una chiave mostra il campo password, il link per crearla e chi fa cosa', () => {

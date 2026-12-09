@@ -53,11 +53,11 @@ function fakes(replies: { gemini?: Response[]; claude?: (unknown | Error)[]; gro
 
 describe('chi fa cosa', () => {
   it('con Gemini e Claude: Gemini legge, Claude scrive, valuta e rispiega', () => {
-    expect(assignments([gemini, claude])).toEqual({ material: 'gemini', lesson: 'claude', evaluate: 'claude', sideSheet: 'claude' })
+    expect(assignments([gemini, claude])).toEqual({ material: 'gemini', lesson: 'claude', evaluate: 'claude', sideSheet: 'claude', review: 'claude' })
   })
 
   it('con una sola chiave fa tutto quel servizio', () => {
-    expect(assignments([gemini])).toEqual({ material: 'gemini', lesson: 'gemini', evaluate: 'gemini', sideSheet: 'gemini' })
+    expect(assignments([gemini])).toEqual({ material: 'gemini', lesson: 'gemini', evaluate: 'gemini', sideSheet: 'gemini', review: 'gemini' })
   })
 
   it('Groq non legge i PDF ma le foto sì', () => {
