@@ -37,7 +37,9 @@ export class AiError extends Error {
 /** Errore HTTP di un servizio → AiError con un messaggio comprensibile. */
 export function errorFromHttp(status: number, body: string, provider: string): AiError {
   const detail = body.slice(0, 600)
-  if (status === 401 || status === 403) {
+  // Gemini segnala la chiave sbagliata con 400 invece di 401
+  const badKey = status === 400 && /API[_ ]KEY[_ ]INVALID|API key not valid|invalid api key/i.test(body)
+  if (status === 401 || status === 403 || badKey) {
     return new AiError('auth', `${provider} non accetta la chiave: controlla di averla copiata per intero.`, { status, detail })
   }
   if (status === 429) {

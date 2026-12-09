@@ -38,10 +38,6 @@ body {
   margin: 1rem 0 0;
 }
 
-.note {
-  color: #666;
-}
-
 .home-cta {
   font: inherit;
   font-size: 1.05rem;
@@ -55,4 +51,232 @@ body {
 
 * {
   box-sizing: border-box;
+}
+
+.home-actions {
+  display: flex;
+  gap: 12px;
+  justify-content: center;
+  flex-wrap: wrap;
+  margin-top: 1.5rem;
+}
+
+.home-secondary {
+  font: inherit;
+  font-size: 1.05rem;
+  padding: 10px 20px;
+  border-radius: 10px;
+  border: 1px solid #cfccc2;
+  background: #fff;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+/* --- pagine con modulo (Impostazioni, Domanda, attesa, errore) ------------------- */
+.page {
+  max-width: 860px;
+  margin: 0 auto;
+  padding: 28px 24px 48px;
+}
+
+.page-title {
+  font-family: var(--font-marker);
+  font-weight: normal;
+  font-size: 2rem;
+  margin: 12px 0 18px;
+}
+
+.page h2 {
+  font-size: 1.05rem;
+  margin: 24px 0 6px;
+}
+
+.page button:not(.link-button),
+.page input[type='text'],
+.page input[type='password'],
+.page select,
+.page textarea {
+  font: inherit;
+  padding: 8px 12px;
+  border: 1px solid #cfccc2;
+  border-radius: 8px;
+  background: #fff;
+  color: var(--ink);
+}
+
+.page button:not(.link-button) {
+  cursor: pointer;
+}
+
+.page button.primary-button {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: #fff;
+  padding: 10px 20px;
+}
+
+.page button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.muted {
+  color: #6f6c63;
+}
+
+.field-note {
+  margin: 4px 0;
+  font-size: 0.85rem;
+  color: #6f6c63;
+}
+
+.field-note.warning,
+.form-error {
+  color: #a1360f;
+}
+
+.form-error {
+  background: #fdeee8;
+  border-radius: 8px;
+  padding: 10px 14px;
+}
+
+.link-button {
+  all: unset;
+  cursor: pointer;
+  color: #555;
+  font-size: 0.9rem;
+  padding: 4px;
+}
+
+.link-button.inline {
+  padding: 0;
+  text-decoration: underline;
+  font-size: inherit;
+}
+
+.link-button:focus-visible {
+  outline: 2px solid #2a3fa8;
+}
+
+.form-grid {
+  display: grid;
+  grid-template-columns: minmax(140px, 200px) 1fr;
+  gap: 12px 18px;
+  align-items: baseline;
+  margin: 18px 0;
+}
+
+.form-grid input[type='text'],
+.form-grid input[type='password'] {
+  width: 100%;
+}
+
+.form-grid .label,
+.form-grid > label {
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+
+.checkbox {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-size: 0.9rem;
+}
+
+.provider-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.92rem;
+}
+
+.provider-table th {
+  text-align: left;
+  font-size: 0.78rem;
+  color: #6f6c63;
+  font-weight: 600;
+  padding: 6px 8px;
+  border-bottom: 1px solid #d9d6cc;
+}
+
+.provider-table td {
+  padding: 10px 8px;
+  border-bottom: 1px solid #ebe8df;
+  vertical-align: top;
+}
+
+.provider-table tbody tr {
+  cursor: pointer;
+}
+
+.provider-table tbody tr:hover {
+  background: #f5f3ec;
+}
+
+.provider-table tr.chosen {
+  background: #fff1b8;
+}
+
+.provider-name {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.question-text {
+  width: 100%;
+  font-size: 1.15rem !important;
+  line-height: 1.5;
+  resize: vertical;
+}
+
+.attachment-chip {
+  margin: 0;
+}
+
+.generating-question {
+  font-family: var(--font-hand);
+  font-size: 1.3rem;
+}
+
+.progress {
+  height: 8px;
+  background: #ebe8df;
+  border-radius: 99px;
+  overflow: hidden;
+  margin: 18px 0 10px;
+}
+
+.progress-bar {
+  height: 100%;
+  background: var(--ink);
+  transition: width 0.5s linear;
+}
+
+.generating-status {
+  font: 0.85rem ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: #2f8a3a;
+}
+
+.button-row {
+  display: flex;
+  gap: 10px;
+}
+
+.error-page pre {
+  white-space: pre-wrap;
+  font-size: 0.78rem;
+  background: #f3f1ea;
+  padding: 10px;
+  border-radius: 8px;
+}
+
+@media (max-width: 640px) {
+  .form-grid {
+    grid-template-columns: 1fr;
+  }
+  .provider-table th:nth-child(4),
+  .provider-table td:nth-child(4) {
+    display: none;
+  }
 }

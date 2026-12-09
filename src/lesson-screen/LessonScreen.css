@@ -72,13 +72,6 @@
   color: #2f8a3a;
 }
 
-.link-button {
-  all: unset;
-  cursor: pointer;
-  color: #555;
-  font-size: 0.9rem;
-  padding: 4px;
-}
 
 /* --- lavagna e comandi ------------------------------------------------------------ */
 .lesson-main {
