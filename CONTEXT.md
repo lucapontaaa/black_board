@@ -1,36 +1,53 @@
 # black_board — Glossario
 
-**Studente**: chi usa il sito per studiare; nessun account, tutto vive nel suo browser.
+Tra parentesi il nome usato nel codice.
 
-**Domanda iniziale**: ciò da cui parte una Lezione: testo scritto, appunti, PDF o foto caricati dallo Studente.
+**Studente** (`Student`): chi usa il sito per studiare; nessun account, tutto vive nel suo browser.
 
-**Lezione**: una spiegazione completa alla Lavagna generata a partire da una Domanda iniziale; è una sequenza ordinata di Passi.
+**Domanda iniziale** (`InitialQuestion`): ciò da cui parte una Lezione: testo scritto, eventualmente con un Allegato.
 
-**Passo**: l'unità minima di una Lezione: cosa il Tutor dice e cosa disegna in sincrono.
+**Allegato** (`Attachment`): il PDF o l'immagine (appunti, slide, foto) che lo Studente carica con la Domanda iniziale. Può essere incluso a scelta nel File di lezione.
 
-**Lavagna**: la superficie su cui il Tutor disegna, in stile pennarello su lavagna bianca (stampatello a mano, riquadri, frecce colorate, graffe, campiture tratteggiate).
+**File di lezione** (`LessonFile`): una Lezione esportata come singolo file `.blackboard.json`, da passare ai compagni o aggiungere come Lezione di classe.
 
-**Figura**: un disegno anatomico o strutturale riusabile (es. sezione sagittale dell'encefalo, neurone) posizionato e annotato sulla Lavagna. Proviene dalla Libreria di figure o è generata fedelmente a partire da immagini reali.
+**Lezione** (`Lesson`): una spiegazione completa alla Lavagna generata a partire da una Domanda iniziale; è una sequenza ordinata di Passi.
 
-**Libreria di figure**: l'insieme delle Figure già pronte, condiviso nella repo.
+**Passo** (`Step`): l'unità minima di una Lezione: cosa il Tutor dice e cosa disegna in sincrono.
 
-**Tutor**: un personaggio che spiega: nome, voce e stile di insegnamento.
+**Lavagna** (`Board`): la superficie su cui il Tutor disegna, in stile pennarello su lavagna bianca (stampatello a mano, riquadri, frecce colorate, graffe, campiture tratteggiate).
 
-**Modalità continua**: il Tutor spiega tutta la Lezione di seguito; lo Studente può interromperlo scrivendo.
+**Figura** (`Figure`): un disegno anatomico o strutturale riusabile (es. sezione sagittale dell'encefalo, neurone) posizionato e annotato sulla Lavagna. Proviene dalla Libreria di figure o è generata fedelmente a partire da immagini reali.
+
+**Libreria di figure** (`FigureLibrary`): l'insieme delle Figure già pronte, condiviso nella repo.
+
+**Tutor** (`Tutor`): un personaggio che spiega: nome, voce e stile di insegnamento.
+
+**Modalità continua** (`ContinuousMode`): il Tutor spiega tutta la Lezione di seguito; lo Studente può interromperlo scrivendo.
 _Da evitare_: modalità video, autoplay
 
-**Modalità interattiva**: il Tutor si ferma e attende lo Studente durante la Lezione.
+**Modalità interattiva** (`InteractiveMode`): il Tutor si ferma alla fine di ogni Passo e attende che lo Studente vada avanti.
 
-**Metodo socratico**: opzione attivabile con un click in cui il Tutor non dà la soluzione ma pone domande, individua dove lo Studente si è bloccato e riparte da lì.
+**Metodo socratico** (`SocraticMethod`): opzione attivabile in qualsiasi momento, in entrambe le modalità: prima di ogni Passo chiave il Tutor pone una Domanda socratica e mostra il Passo solo dopo la risposta dello Studente.
 
-**Ripasso**: ciò che segue una Lezione: Appunti e Quiz.
+**Passo chiave** (`KeyStep`): un Passo che contiene un concetto da far ragionare allo Studente; ha una Domanda socratica, una risposta attesa e un Indizio. Una Lezione ne ha di solito 2–4.
 
-**Appunti**: il riassunto scritto di una Lezione.
+**Domanda socratica** (`SocraticQuestion`): la domanda con cui il Tutor fa arrivare lo Studente al contenuto di un Passo chiave. Al primo errore il Tutor dà l'Indizio, al secondo dà la soluzione.
 
-**Quiz**: domande di verifica su una Lezione: scelta multipla, flashcard e, opzionalmente, risposte aperte corrette dall'IA.
+**Indizio** (`Hint`): l'aiuto che il Tutor dà dopo la prima risposta sbagliata a una Domanda socratica.
 
-**Lezione di classe**: una Lezione esportata come file e aggiunta alla repo, consultabile da tutti senza chiamare l'IA.
+**Foglio volante** (`SideSheet`): una mini-lezione di 1–3 Passi che appare sopra la Lavagna quando lo Studente dice di non aver capito un Passo; rispiega in modo diverso, poi si chiude.
+_Da evitare_: popup, spiegazione extra
 
-**Servizio IA**: il fornitore del modello linguistico usato per generare le Lezioni; ce n'è uno predefinito, sostituibile nelle impostazioni.
+**Ripartenza** (`ResumePoint`): il Passo, scelto dal Tutor, da cui la Lezione riprende dopo che lo Studente si è bloccato; può essere precedente a quello in cui si trovava.
 
-**Chiave**: la chiave API personale dello Studente per il Servizio IA; resta solo nel suo browser.
+**Ripasso** (`Review`): ciò che segue una Lezione: Appunti e Quiz.
+
+**Appunti** (`Notes`): il riassunto scritto di una Lezione.
+
+**Quiz** (`Quiz`): domande di verifica su una Lezione: scelta multipla, flashcard e, opzionalmente, risposte aperte corrette dall'IA.
+
+**Lezione di classe** (`ClassLesson`): una Lezione esportata come file e aggiunta alla repo, consultabile da tutti senza chiamare l'IA.
+
+**Servizio IA** (`AIProvider`): il fornitore del modello linguistico usato per generare le Lezioni. Non c'è un predefinito: lo Studente lo sceglie al primo avvio da un confronto, e può cambiarlo nelle impostazioni.
+
+**Chiave** (`ApiKey`): la chiave API personale dello Studente per il Servizio IA; resta solo nel suo browser. Può essere di un piano gratuito o a pagamento.
