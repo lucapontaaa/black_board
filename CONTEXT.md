@@ -23,9 +23,20 @@
 **Modalità continua**: il Tutor spiega tutta la Lezione di seguito; lo Studente può interromperlo scrivendo.
 _Da evitare_: modalità video, autoplay
 
-**Modalità interattiva**: il Tutor si ferma e attende lo Studente durante la Lezione.
+**Modalità interattiva**: il Tutor si ferma alla fine di ogni Passo e attende che lo Studente vada avanti.
 
-**Metodo socratico**: opzione attivabile con un click in cui il Tutor non dà la soluzione ma pone domande, individua dove lo Studente si è bloccato e riparte da lì.
+**Metodo socratico**: opzione attivabile in qualsiasi momento, in entrambe le modalità: prima di ogni Passo chiave il Tutor pone una Domanda socratica e mostra il Passo solo dopo la risposta dello Studente.
+
+**Passo chiave**: un Passo che contiene un concetto da far ragionare allo Studente; ha una Domanda socratica, una risposta attesa e un Indizio. Una Lezione ne ha di solito 2–4.
+
+**Domanda socratica**: la domanda con cui il Tutor fa arrivare lo Studente al contenuto di un Passo chiave. Al primo errore il Tutor dà l'Indizio, al secondo dà la soluzione.
+
+**Indizio**: l'aiuto che il Tutor dà dopo la prima risposta sbagliata a una Domanda socratica.
+
+**Foglio volante**: una mini-lezione di 1–3 Passi che appare sopra la Lavagna quando lo Studente dice di non aver capito un Passo; rispiega in modo diverso, poi si chiude.
+_Da evitare_: popup, spiegazione extra
+
+**Ripartenza**: il Passo, scelto dal Tutor, da cui la Lezione riprende dopo che lo Studente si è bloccato; può essere precedente a quello in cui si trovava.
 
 **Ripasso**: ciò che segue una Lezione: Appunti e Quiz.
 
