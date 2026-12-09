@@ -1,0 +1,158 @@
+<!doctype html>
+<!-- PROTOTIPO usa-e-getta — "Come deve apparire e comportarsi la lavagna?"
+     Tre varianti della schermata della lezione, scelte con ?variant=A|B|C.
+     Stessa lezione scritta a mano, stessa voce; cambia solo l'impaginazione. -->
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prototipo lavagna</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Architects+Daughter&family=Permanent+Marker&display=swap" rel="stylesheet">
+<style>
+  :root { --board:#efefec; --ink:#1d1d1d; --ui:#fff; --line:#d9d9d4; --accent:#d6302b; --blue:#2a3fa8; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.45 -apple-system, system-ui, sans-serif; color: var(--ink); background: #e4e4df; height: 100vh; overflow: hidden; }
+  svg.board { background: radial-gradient(ellipse at 40% 30%, #f6f6f3, var(--board) 70%, #e2e2de); display: block; width: 100%; height: 100%; }
+  svg .hand { font-family: 'Architects Daughter', cursive; }
+  svg .marker { font-family: 'Permanent Marker', cursive; }
+  button, select { font: inherit; border: 1px solid var(--line); background: var(--ui); border-radius: 8px; padding: 6px 12px; cursor: pointer; }
+  button.primary { background: var(--ink); color: #fff; border-color: var(--ink); }
+  input[type=text] { font: inherit; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; width: 100%; }
+  .spoken { color: var(--ink); } .unspoken { color: #a3a39c; } .now { background: #ffe27a; border-radius: 3px; }
+  .msg { padding: 8px 10px; border-radius: 10px; margin: 6px 0; }
+  .msg.tutor { background: #f3f3ef; } .msg.studente { background: #dfe6ff; margin-left: 30px; }
+  .msg.current { outline: 2px solid #ffe27a; }
+
+  /* switcher del prototipo (non fa parte del design) */
+  #switcher { position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%); z-index: 99; display: flex; gap: 10px; align-items: center;
+    background: #111; color: #fff; padding: 6px 10px; border-radius: 999px; box-shadow: 0 6px 20px #0005; font: 12px/1 ui-monospace, monospace; }
+  #switcher button { background: #333; color: #fff; border: 0; border-radius: 999px; padding: 4px 10px; }
+  #switcher .state { color: #9f9; max-width: 520px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  /* A: lavagna piena */
+  .A { position: relative; height: 100vh; }
+  .A .controls { position: absolute; top: 14px; right: 14px; display: flex; gap: 8px; background: #fffd; padding: 8px; border-radius: 12px; box-shadow: 0 2px 10px #0002; }
+  .A .subtitle { position: absolute; left: 50%; bottom: 64px; transform: translateX(-50%); max-width: 900px; width: 80%; text-align: center; font-size: 20px;
+    background: #fffe; padding: 12px 18px; border-radius: 12px; box-shadow: 0 2px 12px #0002; }
+  .A .hand-btn { position: absolute; right: 24px; bottom: 64px; font-size: 18px; padding: 12px 18px; border-radius: 999px; }
+  .A .overlay { position: absolute; inset: 0; background: #0006; display: none; place-items: center; }
+  .A .overlay.open { display: grid; }
+  .A .dialog { background: #fff; padding: 20px; border-radius: 16px; width: min(560px, 90vw); }
+
+  /* B: lavagna + conversazione */
+  .B { display: grid; grid-template-columns: 1fr 380px; grid-template-rows: auto 1fr; height: 100vh; }
+  .B header { grid-column: 1 / 3; display: flex; gap: 8px; align-items: center; padding: 8px 12px; background: #fff; border-bottom: 1px solid var(--line); }
+  .B header h1 { font-size: 16px; margin: 0 auto 0 0; }
+  .B aside { background: #fff; border-left: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
+  .B .chat { flex: 1; overflow: auto; padding: 12px; }
+  .B form { padding: 12px 12px 64px; border-top: 1px solid var(--line); }
+
+  /* C: quaderno a passi */
+  .C { display: grid; grid-template-columns: 270px 1fr; height: 100vh; }
+  .C nav { background: #fff; border-right: 1px solid var(--line); padding: 14px; overflow: auto; }
+  .C nav h1 { font-size: 16px; margin: 0 0 10px; }
+  .C nav ol { list-style: none; padding: 0; margin: 0; }
+  .C nav li { padding: 8px 10px; border-radius: 8px; cursor: pointer; display: flex; gap: 8px; }
+  .C nav li:hover { background: #f3f3ef; } .C nav li.cur { background: #fff4c2; font-weight: 600; } .C nav li.done { color: #777; }
+  .C main { display: grid; grid-template-rows: auto 1fr auto; min-height: 0; }
+  .C .bar { display: flex; gap: 8px; padding: 8px 12px; background: #fff; border-bottom: 1px solid var(--line); }
+  .C .below { background: #fff; border-top: 1px solid var(--line); padding: 12px 16px 64px; font-size: 18px; }
+  .C .stuck { margin-top: 10px; display: flex; gap: 8px; }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="switcher"><button id="prev">←</button><b id="vlabel"></b><button id="next">→</button><span class="state" id="state"></span></div>
+
+<script type="module">
+import { Board, Player, italianVoices } from './engine.js';
+import { lesson } from './lesson.js';
+
+const VARIANTS = { A: 'Lavagna piena', B: 'Lavagna + conversazione', C: 'Quaderno a passi' };
+const keys = Object.keys(VARIANTS);
+const v = keys.includes(new URLSearchParams(location.search).get('variant')) ? new URLSearchParams(location.search).get('variant') : 'A';
+const go = d => { const k = keys[(keys.indexOf(v) + d + keys.length) % keys.length]; speechSynthesis.cancel(); location.search = '?variant=' + k; };
+document.getElementById('vlabel').textContent = `${v} (${VARIANTS[v]})`;
+prev.onclick = () => go(-1); next.onclick = () => go(1);
+addEventListener('keydown', e => { if (e.target.closest('input,textarea,[contenteditable]')) return;
+  if (e.key === 'ArrowLeft') go(-1); if (e.key === 'ArrowRight') go(1); });
+
+const app = document.getElementById('app');
+const boardSvg = `<svg class="board" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid meet"></svg>`;
+const controls = `
+  <button class="primary" data-act="play">▶ Inizia</button>
+  <button data-act="pause">⏸ Pausa</button>
+  <button data-act="resume">⏵ Riprendi</button>
+  <button data-act="next">Avanti →</button>
+  <select data-act="mode"><option value="continua">Spiegazione continua</option><option value="interattiva">Interattiva (si ferma a ogni passo)</option></select>
+  <select data-act="voice"><option value="">Tutor: voce predefinita</option></select>`;
+
+const layouts = {
+  A: `<div class="A">${boardSvg}<div class="controls">${controls}</div>
+        <div class="subtitle" id="sub">Premi ▶ Inizia</div>
+        <button class="hand-btn" id="hand">✋ Interrompi</button>
+        <div class="overlay" id="ov"><form class="dialog" id="askf"><p><b>Cosa non ti è chiaro?</b></p>
+          <input type="text" id="askin" placeholder="Scrivi la tua domanda…"><p id="reply"></p>
+          <button class="primary">Invia</button> <button type="button" id="close">Riprendi la lezione</button></form></div></div>`,
+  B: `<div class="B"><header><h1>${lesson.title}</h1>${controls}</header>${boardSvg}
+        <aside><div class="chat" id="chat"></div><form id="askf"><input type="text" id="askin" placeholder="Scrivi per interrompere il tutor…"></form></aside></div>`,
+  C: `<div class="C"><nav><h1>${lesson.title}</h1><ol id="plan"></ol></nav>
+        <main><div class="bar">${controls}</div>${boardSvg}
+        <div class="below"><div id="sub">Premi ▶ Inizia</div>
+          <div class="stuck"><button id="stuck">🤔 Non ho capito questo passo</button>
+          <form id="askf" style="flex:1;display:none"><input type="text" id="askin" placeholder="Cosa non ti torna?"></form></div>
+          <div id="reply" style="font-size:15px;color:#555"></div></div></main></div>`,
+};
+app.innerHTML = layouts[v];
+
+const board = new Board(app.querySelector('svg.board'));
+const karaoke = (say, ci) => {
+  const end = say.indexOf(' ', ci); const e = end < 0 ? say.length : end;
+  return `<span class="spoken">${say.slice(0, ci)}</span><span class="now">${say.slice(ci, e)}</span><span class="unspoken">${say.slice(e)}</span>`;
+};
+
+const player = new Player(board, lesson, s => {
+  const step = lesson.steps[s.step];
+  document.getElementById('state').textContent =
+    `passo ${s.step + 1}/${lesson.steps.length} · ${s.status} · parola: ${s.word || '—'} · sync: ${s.sync} · ${s.mode}`;
+  const sub = document.getElementById('sub');
+  if (sub && step) sub.innerHTML = s.status === 'domanda' ? `${step.say}<br><b>Scrivi la tua risposta qui sotto ↓</b>` : karaoke(step.say, s.charIndex);
+  if (v === 'A') document.querySelector('#askf b').textContent = s.status === 'domanda' ? 'La tua risposta:' : 'Cosa non ti è chiaro?';
+  if (v === 'A' && s.status === 'domanda') document.getElementById('ov').classList.add('open');
+  if (v === 'B') {
+    const items = [];
+    lesson.steps.forEach((st, i) => { if (i < s.step) items.push(`<div class="msg tutor">${st.say}</div>`);
+      if (i === s.step) items.push(`<div class="msg tutor current">${karaoke(st.say, s.charIndex)}</div>`); });
+    s.transcript.forEach(m => items.push(`<div class="msg ${m.who}">${m.text}</div>`));
+    const chat = document.getElementById('chat'); chat.innerHTML = items.join(''); chat.scrollTop = chat.scrollHeight;
+  }
+  const last = s.transcript.filter(m => m.who === 'tutor').at(-1);
+  const reply = document.getElementById('reply'); if (reply && last) reply.textContent = last.text;
+  if (v === 'C') document.getElementById('plan').innerHTML = lesson.steps.map((st, i) =>
+    `<li data-i="${i}" class="${i === s.step ? 'cur' : s.doneSteps.has(i) ? 'done' : ''}">${s.doneSteps.has(i) ? '✓' : i === s.step ? '▶' : '○'} ${st.title}</li>`).join('');
+});
+player.emit();
+
+// controlli condivisi
+app.querySelectorAll('[data-act]').forEach(el => {
+  const act = el.dataset.act;
+  if (act === 'mode') el.onchange = () => player.set({ mode: el.value });
+  else if (act === 'voice') el.onchange = () => player.set({ voice: italianVoices().find(x => x.name === el.value) || null });
+  else el.onclick = () => ({ play: () => player.start(), pause: () => player.pause(), resume: () => player.resume(), next: () => player.next() })[act]();
+});
+const fillVoices = () => { const sel = app.querySelector('[data-act=voice]');
+  sel.innerHTML = '<option value="">Tutor: voce predefinita</option>' + italianVoices().map(x => `<option>${x.name}</option>`).join(''); };
+fillVoices(); speechSynthesis.addEventListener('voiceschanged', fillVoices);
+
+// interruzione scrivendo
+const askf = document.getElementById('askf'), askin = document.getElementById('askin');
+askf.onsubmit = e => { e.preventDefault(); player.ask(askin.value); askin.value = ''; };
+if (v === 'A') { hand.onclick = () => { player.pause(); ov.classList.add('open'); askin.focus(); };
+  close.onclick = () => { ov.classList.remove('open'); document.getElementById('reply').textContent = ''; player.resume(); }; }
+if (v === 'B') askin.addEventListener('input', () => player.pause());   // scrivere = alzare la mano
+if (v === 'C') { stuck.onclick = () => { player.pause(); askf.style.display = 'block'; askin.focus(); };
+  plan.onclick = e => { const li = e.target.closest('li'); if (li) player.jumpTo(+li.dataset.i); }; }
+</script>
+</body>
+</html>
