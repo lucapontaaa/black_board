@@ -1,0 +1,218 @@
+.lesson-screen {
+  display: grid;
+  grid-template-columns: minmax(200px, 250px) 1fr;
+  height: 100vh;
+  background: #e9e7e1;
+  color: var(--ink);
+}
+
+/* --- piano della lezione --------------------------------------------------------- */
+.lesson-plan {
+  background: #fbfaf6;
+  border-right: 1px solid #d9d6cc;
+  padding: 16px 12px;
+  overflow: auto;
+}
+
+.lesson-title {
+  font-family: var(--font-marker);
+  font-weight: normal;
+  font-size: 1.35rem;
+  line-height: 1.2;
+  margin: 8px 4px 14px;
+}
+
+.lesson-plan ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.plan-item button {
+  all: unset;
+  box-sizing: border-box;
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 0.95rem;
+}
+
+.plan-item button:hover {
+  background: #f0eee6;
+}
+
+.plan-item button:focus-visible {
+  outline: 2px solid var(--blue, #2a3fa8);
+}
+
+.plan-mark {
+  flex: none;
+  width: 1.3em;
+  text-align: center;
+  font-family: var(--font-hand);
+  color: #8a877d;
+}
+
+.plan-current button {
+  background: #fff1b8;
+  font-weight: 600;
+}
+
+.plan-done button {
+  color: #6f6c63;
+}
+
+.plan-done .plan-mark {
+  color: #2f8a3a;
+}
+
+.link-button {
+  all: unset;
+  cursor: pointer;
+  color: #555;
+  font-size: 0.9rem;
+  padding: 4px;
+}
+
+/* --- lavagna e comandi ------------------------------------------------------------ */
+.lesson-main {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  min-width: 0;
+}
+
+.lesson-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  padding: 10px 14px;
+  background: #fbfaf6;
+  border-bottom: 1px solid #d9d6cc;
+}
+
+.lesson-toolbar button,
+.lesson-toolbar select {
+  font: inherit;
+  font-size: 0.92rem;
+  padding: 7px 12px;
+  border: 1px solid #cfccc2;
+  border-radius: 8px;
+  background: #fff;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.lesson-toolbar button.primary {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: #fff;
+  min-width: 8.5em;
+}
+
+.lesson-toolbar button:disabled,
+.lesson-toolbar select:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.lesson-toolbar .spacer {
+  flex: 1;
+}
+
+.board-frame {
+  display: grid;
+  place-items: center;
+  padding: 14px;
+  min-height: 0;
+}
+
+.board {
+  width: 100%;
+  height: 100%;
+  max-height: 100%;
+  background: radial-gradient(ellipse at 40% 30%, #fdfcf8, #f4f2ec 70%, #e8e5dd);
+  border-radius: 12px;
+  box-shadow:
+    0 1px 2px #0001,
+    0 6px 24px #0000000f;
+}
+
+/* --- parlato --------------------------------------------------------------------- */
+.lesson-caption {
+  background: #fbfaf6;
+  border-top: 1px solid #d9d6cc;
+  padding: 12px 18px 10px;
+  min-height: 96px;
+}
+
+.caption-text {
+  margin: 0;
+  font-size: 1.15rem;
+  line-height: 1.5;
+  max-width: 70em;
+}
+
+.caption-text .said {
+  color: var(--ink);
+}
+
+.caption-text .now {
+  background: #ffe27a;
+  color: var(--ink);
+  border-radius: 3px;
+}
+
+.caption-text .unsaid,
+.caption-text.unsaid {
+  color: #a19e94;
+}
+
+.caption-text.socratic {
+  color: #2f8a3a;
+  font-weight: 600;
+}
+
+.caption-status {
+  margin: 6px 0 0;
+  font: 0.75rem ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: #2f8a3a;
+}
+
+.caption-status .shortcuts {
+  color: #a19e94;
+}
+
+.premium-hint {
+  margin: 6px 0 0;
+  font-size: 0.8rem;
+  color: #7a6a3a;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+@media (max-width: 760px) {
+  .lesson-screen {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto 1fr;
+    height: auto;
+    min-height: 100vh;
+  }
+  .lesson-plan {
+    border-right: none;
+    border-bottom: 1px solid #d9d6cc;
+  }
+}
