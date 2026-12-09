@@ -57,6 +57,18 @@ export default function App({ lang = 'it' }: { lang?: UiLanguage }) {
     }
   }
 
+  const explainerFor = (lesson: PlayableLesson, langCode: string) => {
+    if (!isReady(settings)) return undefined
+    const ai = createRouter(availableProviders(settings))
+    return async (stepIndex: number, message: string, signal: AbortSignal) => {
+      const result = await ai.sideSheet(
+        { lesson: outlineOf(lesson), stepIndex, message: message.trim() || '(the student did not say more)', language: languageByCode(langCode).name },
+        { signal },
+      )
+      return { sheet: toPlayable(result.value.lesson).lesson, resumeFromStep: result.value.resumeFromStep }
+    }
+  }
+
   const newLesson = () => setScreen(isReady(settings) ? { name: 'question' } : { name: 'settings', then: 'question' })
 
   const generate = async (input: QuestionInput) => {
@@ -152,6 +164,7 @@ export default function App({ lang = 'it' }: { lang?: UiLanguage }) {
           socratic={settings.socratic}
           onSocraticChange={(socratic) => updateSettings({ ...settings, socratic })}
           evaluate={evaluatorFor(screen.lesson, screen.lang)}
+          explain={explainerFor(screen.lesson, screen.lang)}
           onBack={() => setScreen({ name: 'home' })}
         />
       )

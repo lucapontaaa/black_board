@@ -5,6 +5,8 @@ import type { PlayableLesson } from '../format/index.ts'
 import type { PlayerMode } from '../player/index.ts'
 import type { Evaluation } from '../socratic/dialogue.ts'
 import { SocraticPanel } from '../socratic/SocraticPanel.tsx'
+import { NotUnderstoodPanel } from '../side-sheet/NotUnderstoodPanel.tsx'
+import { SideSheetBoard } from '../side-sheet/SideSheetBoard.tsx'
 import type { Strings } from '../strings.ts'
 import { useLessonPlayer } from './useLessonPlayer.ts'
 import { canGoNext, captionParts, mainAction, planItemState } from './view.ts'
@@ -16,8 +18,11 @@ export interface LessonScreenProps {
   lang: string
   strings: Strings
   onBack?: () => void
-  /** "Non ho capito questo passo": il Foglio volante arriva con un ticket successivo. */
-  onNotUnderstood?: (step: number) => void
+  /**
+   * "Non ho capito questo passo": prepara un Foglio volante sul passo (con il Servizio IA).
+   * Senza, il pulsante non compare.
+   */
+  explain?: (stepIndex: number, message: string, signal: AbortSignal) => Promise<SideSheetResult>
   /** Metodo socratico attivo all'apertura. */
   socratic?: boolean
   onSocraticChange?: (on: boolean) => void
@@ -25,8 +30,20 @@ export interface LessonScreenProps {
   evaluate?: (stepIndex: number, answer: string, attempt: 1 | 2) => Promise<Evaluation>
 }
 
+export interface SideSheetResult {
+  sheet: PlayableLesson
+  /** Passo (da 0) da cui riprendere la lezione alla chiusura. */
+  resumeFromStep: number
+}
+
+type SheetState =
+  | { phase: 'asking'; step: number; loading: boolean; error: string | null }
+  | { phase: 'showing'; step: number; result: SideSheetResult }
+
 export function LessonScreen(props: LessonScreenProps) {
-  const { lesson, lang, strings: t, onBack, onNotUnderstood, evaluate } = props
+  const { lesson, lang, strings: t, onBack, explain, evaluate } = props
+  const [sheet, setSheet] = useState<SheetState | null>(null)
+  const abortRef = useRef<AbortController | null>(null)
   const svgRef = useRef<SVGSVGElement>(null)
   const [socratic, setSocratic] = useState(props.socratic ?? false)
   const p = useLessonPlayer(svgRef, lesson, lang, socratic)
@@ -44,14 +61,17 @@ export function LessonScreen(props: LessonScreenProps) {
   // scorciatoie: spazio per pausa/riprendi, freccia a destra per avanti
   const runMainRef = useRef(runMain)
   const nextRef = useRef(p.next)
+  const sheetOpenRef = useRef(false)
   useEffect(() => {
     runMainRef.current = runMain
     nextRef.current = p.next
+    sheetOpenRef.current = sheet !== null
   })
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null
       if (target && ['INPUT', 'TEXTAREA', 'SELECT', 'BUTTON'].includes(target.tagName)) return
+      if (sheetOpenRef.current) return // i comandi valgono per il Foglio volante, non per la lezione sotto
       if (e.key === ' ') {
         e.preventDefault()
         runMainRef.current()
@@ -131,8 +151,15 @@ export function LessonScreen(props: LessonScreenProps) {
             </label>
           )}
           <span className="spacer" />
-          {onNotUnderstood && step && (
-            <button type="button" onClick={() => state && onNotUnderstood(state.step)}>
+          {explain && step && !sheet && (
+            <button
+              type="button"
+              onClick={() => {
+                if (!state) return
+                p.pause()
+                setSheet({ phase: 'asking', step: state.step, loading: false, error: null })
+              }}
+            >
               {t.notUnderstood}
             </button>
           )}
@@ -140,7 +167,7 @@ export function LessonScreen(props: LessonScreenProps) {
 
         <div className="board-frame">
           <svg ref={svgRef} className="board" viewBox={`0 0 ${BOARD_WIDTH} ${BOARD_HEIGHT}`} preserveAspectRatio="xMidYMid meet" />
-          {state?.status === 'socratic' && step?.key && (
+          {!sheet && state?.status === 'socratic' && step?.key && (
             <SocraticPanel
               key={state.step}
               strings={t}
@@ -151,6 +178,46 @@ export function LessonScreen(props: LessonScreenProps) {
               say={p.say}
               onReveal={() => void p.revealKeyStep()}
               onResume={(i) => void p.jumpTo(i)}
+            />
+          )}
+          {sheet?.phase === 'asking' && explain && (
+            <NotUnderstoodPanel
+              strings={t}
+              stepTitle={lesson.steps[sheet.step]?.title ?? ''}
+              loading={sheet.loading}
+              error={sheet.error}
+              onCancel={() => {
+                abortRef.current?.abort()
+                setSheet(null)
+                p.resume()
+              }}
+              onSend={async (message) => {
+                const controller = new AbortController()
+                abortRef.current = controller
+                const at = sheet.step
+                setSheet({ phase: 'asking', step: at, loading: true, error: null })
+                try {
+                  const result = await explain(at, message, controller.signal)
+                  if (!controller.signal.aborted) setSheet({ phase: 'showing', step: at, result })
+                } catch (error) {
+                  if (!controller.signal.aborted) {
+                    setSheet({ phase: 'asking', step: at, loading: false, error: error instanceof Error ? error.message : String(error) })
+                  }
+                }
+              }}
+            />
+          )}
+          {sheet?.phase === 'showing' && (
+            <SideSheetBoard
+              sheet={sheet.result.sheet}
+              lang={lang}
+              strings={t}
+              resumeTitle={lesson.steps[sheet.result.resumeFromStep]?.title ?? ''}
+              onClose={() => {
+                const resume = sheet.result.resumeFromStep
+                setSheet(null)
+                void p.jumpTo(resume)
+              }}
             />
           )}
         </div>
