@@ -122,7 +122,8 @@ export class Player {
     });
     reach(fromChar);
     const u = new SpeechSynthesisUtterance(step.say.slice(fromChar));
-    u.lang = 'it-IT'; if (this.s.voice) u.voice = this.s.voice; u.rate = 1;
+    const lang = this.s.lang ?? 'it-IT';
+    u.lang = lang; u.voice = this.s.voice ?? voicesFor(lang)[0] ?? null; u.rate = 1;
     let lastBoundary = performance.now(), sawBoundary = false;
     const t0 = performance.now();
     u.addEventListener('boundary', e => {
@@ -197,6 +198,17 @@ export class Player {
   }
 }
 
-export function italianVoices() {
-  return speechSynthesis.getVoices().filter(v => v.lang.startsWith('it') && v.localService);
+export function italianVoices() { return voicesFor('it-IT'); }
+
+// Voci di sistema locali per una lingua, dalla migliore: prima Premium/Enhanced (scaricabili da
+// Impostazioni di Sistema > Accessibilità > Contenuti letti), poi le voci "serie"; escluse le voci buffe di macOS.
+const NOVELTY = /^(Albert|Bad News|Bahh|Bells|Boing|Bubbles|Cellos|Good News|Jester|Organ|Superstar|Trinoids|Whisper|Wobble|Zarvox|Junior|Kathy|Ralph|Fred|Grandma|Grandpa|Rocko)\b/;
+const GOOD = /^(Samantha|Daniel|Karen|Moira|Tessa|Ava|Zoe|Evan|Nathan|Serena|Alice|Federica|Luca|Paola)\b/;
+export function voicesFor(lang) {
+  const base = lang.slice(0, 2);
+  const score = v => (/\((Premium|Enhanced|Avanzata|Migliorata)\)/i.test(v.name) ? 0 : GOOD.test(v.name) ? 1 : 2)
+    + (v.lang.replace('_', '-') === lang ? 0 : 0.5);
+  return speechSynthesis.getVoices()
+    .filter(v => v.localService && v.lang.startsWith(base) && !NOVELTY.test(v.name))
+    .sort((a, b) => score(a) - score(b));
 }
