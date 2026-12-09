@@ -64,7 +64,7 @@
 <script type="module">
 import { Board, Player } from '../lavagna/engine.js';
 import { toBoardLesson } from './schema.js';
-import { PRESETS, generateLesson } from './providers.js';
+import { PRESETS, generateWithRetry } from './providers.js';
 import { sample } from './sample.js';
 
 const $ = id => document.getElementById(id);
@@ -104,9 +104,9 @@ $('gen').onclick = async () => {
   if (!$('model').value) return $('status').textContent = 'Serve il nome del modello.';
   $('gen').disabled = true; $('status').textContent = 'Il tutor prepara la lezione…'; $('warn').textContent = '';
   try {
-    const r = await generateLesson({ preset: $('preset').value, key: $('key').value, model: $('model').value,
-      question: $('q').value, file: $('file').files[0], lingua: $('lingua').value });
-    load(r.json, `Generata in ${r.seconds} s · token: ${r.usage}`);
+    const r = await generateWithRetry({ preset: $('preset').value, key: $('key').value, model: $('model').value,
+      question: $('q').value, file: $('file').files[0], lingua: $('lingua').value }, msg => $('status').textContent = msg);
+    load(r.json, `Generata con ${r.model} in ${r.seconds} s · token: ${r.usage}`);
   } catch (e) { $('status').textContent = 'Errore: ' + e.message; }
   finally { $('gen').disabled = false; }
 };

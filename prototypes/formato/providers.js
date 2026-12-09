@@ -2,7 +2,8 @@
 import { LESSON_SCHEMA, systemPrompt } from './schema.js';
 
 export const PRESETS = {
-  gemini: { label: 'Google Gemini', kind: 'gemini', model: 'gemini-4-hydrogen', files: 'PDF e immagini' },
+  gemini: { label: 'Google Gemini', kind: 'gemini', model: 'gemini-4-hydrogen', files: 'PDF e immagini',
+    fallbacks: ['gemini-3.5-flash-lite', 'gemini-3.6-flash'] },
   groq: { label: 'Groq', kind: 'openai', base: 'https://api.groq.com/openai/v1', model: 'qwen/qwen3.8-27b', files: 'solo immagini' },
   openrouter: { label: 'OpenRouter (:free)', kind: 'openai', base: 'https://openrouter.ai/api/v1', model: '', files: 'dipende dal modello' },
   qwen: { label: 'Qwen (Alibaba, Singapore)', kind: 'openai', base: 'https://dashscope-intl.aliyuncs.com/compatible-mode/v1', model: '', files: 'solo immagini' },
@@ -14,8 +15,29 @@ const b64 = file => new Promise((res, rej) => {
 
 async function asJson(resp) {
   const text = await resp.text();
-  if (!resp.ok) throw new Error(`HTTP ${resp.status}: ${text.slice(0, 600)}`);
+  if (!resp.ok) { const e = new Error(`HTTP ${resp.status}: ${text.slice(0, 600)}`); e.status = resp.status; throw e; }
   return JSON.parse(text);
+}
+
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const BUSY = s => s === 503 || s === 429 || s === 500;
+
+// Modello sovraccarico (503) o quota/frequenza (429): riprova, poi passa ai modelli di riserva.
+export async function generateWithRetry(args, onProgress) {
+  const models = [args.model, ...(PRESETS[args.preset].fallbacks ?? []).filter(m => m !== args.model)];
+  const errors = [];
+  for (const model of models) {
+    for (const wait of [0, 3000, 8000]) {
+      if (wait) { onProgress(`${model} occupato, riprovo tra ${wait / 1000} s…`); await sleep(wait); }
+      else onProgress(`Il tutor prepara la lezione con ${model}…`);
+      try { return { ...(await generateLesson({ ...args, model })), model }; }
+      catch (e) {
+        errors.push(`${model}: ${e.message.slice(0, 160)}`);
+        if (!BUSY(e.status)) break;          // errore non temporaneo: modello successivo
+      }
+    }
+  }
+  throw new Error('nessun modello disponibile.\n' + errors.join('\n'));
 }
 
 export async function generateLesson({ preset, key, model, question, file, lingua }) {
