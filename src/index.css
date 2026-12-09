@@ -1,0 +1,43 @@
+:root {
+  --board: #fbfaf6;
+  --ink: #1d1d1d;
+  --red: #d62828;
+  --font-hand: 'Architects Daughter', cursive;
+  --font-marker: 'Permanent Marker', cursive;
+  --font-ui: -apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif;
+  color: var(--ink);
+  background: var(--board);
+  font-family: var(--font-ui);
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+}
+
+.home {
+  display: grid;
+  place-content: center;
+  min-height: 100vh;
+  text-align: center;
+  gap: 0.5rem;
+}
+
+.title {
+  font-family: var(--font-marker);
+  font-size: clamp(2.5rem, 8vw, 5rem);
+  margin: 0;
+  padding: 0.2em 0.6em;
+  border: 4px solid var(--red);
+  transform: rotate(-1deg);
+}
+
+.tagline {
+  font-family: var(--font-hand);
+  font-size: 1.5rem;
+  margin: 1rem 0 0;
+}
+
+.note {
+  color: #666;
+}
