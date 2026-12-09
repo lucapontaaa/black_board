@@ -48,7 +48,11 @@ _Da evitare_: popup, spiegazione extra
 
 **Altra spiegazione** (`Reexplanation`): una nuova Lezione sulla stessa Domanda iniziale, spiegata con un altro approccio; a differenza del Foglio volante rifà tutta la Lezione, non un solo Passo.
 
-**Lezione di classe** (`ClassLesson`): una Lezione esportata come file e aggiunta alla repo, consultabile da tutti senza chiamare l'IA.
+**Lezione di classe** (`ClassLesson`): un File di lezione, senza Allegato, aggiunto alla repo sotto una Materia e consultabile da tutti senza chiamare l'IA. Uno Studente la propone, il proprietario della repo la approva.
+
+**Materia** (`Subject`): il gruppo di Lezioni di classe di un corso, per esempio "Neuroanatomia e scienze cognitive".
+
+**Catalogo** (`Catalog`): l'elenco delle Lezioni di classe, rigenerato a ogni pubblicazione del sito, in cui lo Studente le cerca per Materia, titolo o domanda.
 
 **Servizio IA** (`AIProvider`): un fornitore di modelli linguistici (Gemini, Claude, Groq…). Non c'è un predefinito: lo Studente mette la Chiave di uno o più servizi, scelti da un confronto.
 
