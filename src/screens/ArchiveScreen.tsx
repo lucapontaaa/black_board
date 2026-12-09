@@ -1,6 +1,8 @@
 // "Le mie lezioni": lezioni salvate nel browser, da riaprire, esportare, importare o eliminare.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { attachmentBytes, exportLesson, fileName, FILE_EXTENSION, importLesson, type LessonRecord, type LessonStore } from '../archive/index.ts'
+import type { Subject } from '../catalog/catalog.ts'
+import { forClass, proposeUrl } from '../catalog/repo.ts'
 import { languageByCode } from '../settings/languages.ts'
 import { fill, type Strings } from '../strings.ts'
 
@@ -10,6 +12,8 @@ export interface ArchiveScreenProps {
   onOpen: (record: LessonRecord) => void
   /** Apre il Ripasso di una Lezione che ce l'ha. */
   onReview?: (record: LessonRecord) => void
+  /** Materie del Catalogo, per "Proponi alla classe"; vuoto: il pulsante non compare. */
+  subjects?: readonly Subject[]
   onBack: () => void
 }
 
@@ -25,7 +29,8 @@ function download(name: string, content: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
-export function ArchiveScreen({ strings: t, store, onOpen, onReview, onBack }: ArchiveScreenProps) {
+export function ArchiveScreen({ strings: t, store, onOpen, onReview, subjects = [], onBack }: ArchiveScreenProps) {
+  const [proposing, setProposing] = useState<{ id: string; subject: string } | null>(null)
   const [records, setRecords] = useState<LessonRecord[] | null>(null)
   const [message, setMessage] = useState<{ text: string; error: boolean } | null>(null)
   const [withAttachment, setWithAttachment] = useState<Record<string, boolean>>({})
@@ -119,6 +124,11 @@ export function ArchiveScreen({ strings: t, store, onOpen, onReview, onBack }: A
                     {fill(t['archive.withAttachment'], { size: megabytes(size) })}
                   </label>
                 )}
+                {subjects.length > 0 && proposing?.id !== r.id && (
+                  <button type="button" onClick={() => setProposing({ id: r.id, subject: subjects[0].id })}>
+                    {t['propose.button']}
+                  </button>
+                )}
                 <button
                   type="button"
                   className="danger"
@@ -130,6 +140,45 @@ export function ArchiveScreen({ strings: t, store, onOpen, onReview, onBack }: A
                 >
                   {t['archive.delete']}
                 </button>
+                {proposing?.id === r.id && (
+                  <div className="propose-box">
+                    <p className="field-note">{t['propose.help']}</p>
+                    <div className="button-row">
+                      <label>
+                        {t['propose.subject']}{' '}
+                        <select value={proposing.subject} onChange={(e) => setProposing({ ...proposing, subject: e.target.value })}>
+                          {subjects.map((s) => (
+                            <option key={s.id} value={s.id}>
+                              {s.name}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <button
+                        type="button"
+                        className="primary-button"
+                        onClick={async () => {
+                          const name = fileName(r.lesson.title)
+                          const content = exportLesson(forClass(r), false)
+                          // il contenuto va incollato nella pagina di GitHub; il file scaricato è una copia di riserva
+                          const copied = await navigator.clipboard?.writeText(content).then(
+                            () => true,
+                            () => false,
+                          )
+                          if (!copied) download(name, content)
+                          window.open(proposeUrl(proposing.subject, name), '_blank', 'noopener')
+                          setProposing(null)
+                          setMessage({ text: copied ? t['propose.copied'] : t['propose.downloaded'], error: false })
+                        }}
+                      >
+                        {t['propose.go']}
+                      </button>
+                      <button type="button" className="link-button" onClick={() => setProposing(null)}>
+                        {t['propose.cancel']}
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
             </li>
           )

@@ -1,0 +1,697 @@
+{
+  "kind": "black_board.lesson",
+  "version": 1,
+  "title": "Il potenziale d'azione",
+  "language": "it-IT",
+  "question": "Come nasce e come si propaga il potenziale d’azione in un neurone?",
+  "provider": "esempio",
+  "model": "",
+  "steps": [
+    {
+      "title": "Il neurone a riposo",
+      "endsWithQuestion": false,
+      "isKey": false,
+      "socraticQuestion": "",
+      "expectedAnswer": "",
+      "hint": "",
+      "speech": "Un neurone a riposo ha l'interno negativo rispetto all'esterno: circa meno settanta millivolt.",
+      "drawings": [
+        {
+          "id": "t",
+          "text": "IL POTENZIALE D'AZIONE",
+          "size": "title",
+          "x": 0.7,
+          "y": 1.1,
+          "x2": 0,
+          "y2": 0,
+          "w": 0,
+          "h": 0,
+          "color": "black",
+          "fill": "none",
+          "target": "",
+          "points": [],
+          "type": "text",
+          "at": "neurone"
+        },
+        {
+          "id": "",
+          "text": "",
+          "size": "medium",
+          "x": 0,
+          "y": 0,
+          "x2": 0,
+          "y2": 0,
+          "w": 0,
+          "h": 0,
+          "color": "red",
+          "fill": "none",
+          "target": "t",
+          "points": [],
+          "type": "box",
+          "at": "riposo"
+        },
+        {
+          "id": "",
+          "text": "tempo|mV",
+          "size": "medium",
+          "x": 1.5,
+          "y": 7.6,
+          "x2": 0,
+          "y2": 0,
+          "w": 7.9,
+          "h": 5.4,
+          "color": "black",
+          "fill": "none",
+          "target": "",
+          "points": [],
+          "type": "axes",
+          "at": "interno"
+        },
+        {
+          "id": "",
+          "text": "",
+          "size": "medium",
+          "x": 0,
+          "y": 0,
+          "x2": 0,
+          "y2": 0,
+          "w": 0,
+          "h": 0,
+          "color": "blue",
+          "fill": "none",
+          "target": "",
+          "points": [
+            {
+              "x": 1.7,
+              "y": 6.5
+            },
+            {
+              "x": 3,
+              "y": 6.5
+            }
+          ],
+          "type": "curve",
+          "at": "settanta"
+        },
+        {
+          "id": "",
+          "text": "RIPOSO −70",
+          "size": "small",
+          "x": 0.6,
+          "y": 8.5,
+          "x2": 2.2,
+          "y2": 6.6,
+          "w": 0,
+          "h": 0,
+          "color": "red",
+          "fill": "none",
+          "target": "",
+          "points": [],
+          "type": "label",
+          "at": "millivolt."
+        }
+      ]
+    },
+    {
+      "title": "La soglia",
+      "endsWithQuestion": false,
+      "isKey": false,
+      "socraticQuestion": "",
+      "expectedAnswer": "",
+      "hint": "",
+      "speech": "Se uno stimolo porta la membrana oltre la soglia, circa meno cinquantacinque, parte il potenziale d'azione.",
+      "drawings": [
+        {
+          "id": "",
+          "text": "",
+          "size": "medium",
+          "x": 0,
+          "y": 0,
+          "x2": 0,
+          "y2": 0,
+          "w": 0,
+          "h": 0,
+          "color": "red",
+          "fill": "none",
+          "target": "",
+          "points": [
+            {
+              "x": 1.7,
+              "y": 5.9
+            },
+            {
+              "x": 9,
+              "y": 5.9
+            }
+          ],
+          "type": "curve",
+          "at": "soglia,"
+        },
+        {
+          "id": "",
+          "text": "SOGLIA −55",
+          "size": "small",
+          "x": 9.5,
+          "y": 6,
+          "x2": 0,
+          "y2": 0,
+          "w": 0,
+          "h": 0,
+          "color": "red",
+          "fill": "none",
+          "target": "",
+          "points": [],
+          "type": "text",
+          "at": "cinquantacinque,"
+        },
+        {
+          "id": "",
+          "text": "",
+          "size": "medium",
+          "x": 0,
+          "y": 0,
+          "x2": 0,
+          "y2": 0,
+          "w": 0,
+          "h": 0,
+          "color": "blue",
+          "fill": "none",
+          "target": "",
+          "points": [
+            {
+              "x": 3,
+              "y": 6.5
+            },
+            {
+              "x": 3.4,
+              "y": 6.2
+            },
+            {
+              "x": 3.7,
+              "y": 5.9
+            }
+          ],
+          "type": "curve",
+          "at": "stimolo"
+        },
+        {
+          "id": "",
+          "text": "STIMOLO",
+          "size": "small",
+          "x": 2,
+          "y": 4.9,
+          "x2": 3.3,
+          "y2": 6.2,
+          "w": 0,
+          "h": 0,
+          "color": "green",
+          "fill": "none",
+          "target": "",
+          "points": [],
+          "type": "label",
+          "at": "stimolo"
+        }
+      ]
+    },
+    {
+      "title": "Depolarizzazione",
+      "endsWithQuestion": false,
+      "isKey": true,
+      "socraticQuestion": "Fuori dal neurone c'è molto più sodio che dentro. Se si aprono i canali del sodio, cosa succede alla carica dell'interno?",
+      "expectedAnswer": "Il sodio, positivo, entra seguendo il gradiente e l'interno diventa positivo: è la depolarizzazione.",
+      "hint": "Pensa a dove il sodio è più concentrato e a che carica porta con sé.",
+      "speech": "I canali del sodio si aprono, il sodio entra e l'interno diventa positivo: è la depolarizzazione.",
+      "drawings": [
+        {
+          "id": "",
+          "text": "",
+          "size": "medium",
+          "x": 0,
+          "y": 0,
+          "x2": 0,
+          "y2": 0,
+          "w": 0,
+          "h": 0,
+          "color": "blue",
+          "fill": "none",
+          "target": "",
+          "points": [
+            {
+              "x": 3.7,
+              "y": 5.9
+            },
+            {
+              "x": 3.9,
+              "y": 4.5
+            },
+            {
+              "x": 4.05,
+              "y": 3.2
+            },
+            {
+              "x": 4.15,
+              "y": 2.9
+            }
+          ],
+          "type": "curve",
+          "at": "aprono,"
+        },
+        {
+          "id": "",
+          "text": "NA+ ENTRA",
+          "size": "medium",
+          "x": 10.5,
+          "y": 3,
+          "x2": 4,
+          "y2": 3.6,
+          "w": 0,
+          "h": 0,
+          "color": "blue",
+          "fill": "none",
+          "target": "",
+          "points": [],
+          "type": "label",
+          "at": "entra"
+        },
+        {
+          "id": "",
+          "text": "PICCO +30",
+          "size": "small",
+          "x": 5,
+          "y": 2.3,
+          "x2": 4.2,
+          "y2": 2.85,
+          "w": 0,
+          "h": 0,
+          "color": "red",
+          "fill": "none",
+          "target": "",
+          "points": [],
+          "type": "label",
+          "at": "depolarizzazione."
+        },
+        {
+          "id": "depol",
+          "text": "DEPOLARIZZAZIONE",
+          "size": "small",
+          "x": 10.5,
+          "y": 3.6,
+          "x2": 0,
+          "y2": 0,
+          "w": 0,
+          "h": 0,
+          "color": "blue",
+          "fill": "none",
+          "target": "",
+          "points": [],
+          "type": "text",
+          "at": "depolarizzazione."
+        }
+      ]
+    },
+    {
+      "title": "Ripolarizzazione",
+      "endsWithQuestion": false,
+      "isKey": true,
+      "socraticQuestion": "Ora l'interno è positivo e dentro c'è tanto potassio. Quale ione potrebbe riportare la membrana a valori negativi, e come?",
+      "expectedAnswer": "Il potassio: i suoi canali si aprono, il potassio esce e porta via cariche positive, così la membrana torna negativa.",
+      "hint": "Serve uno ione positivo che esca dalla cellula: quale è più concentrato dentro?",
+      "speech": "Poi si aprono i canali del potassio, il potassio esce e la membrana torna negativa, anzi un po' troppo: è l'iperpolarizzazione.",
+      "drawings": [
+        {
+          "id": "",
+          "text": "",
+          "size": "medium",
+          "x": 0,
+          "y": 0,
+          "x2": 0,
+          "y2": 0,
+          "w": 0,
+          "h": 0,
+          "color": "blue",
+          "fill": "none",
+          "target": "",
+          "points": [
+            {
+              "x": 4.15,
+              "y": 2.9
+            },
+            {
+              "x": 4.3,
+              "y": 3.3
+            },
+            {
+              "x": 4.5,
+              "y": 4.8
+            },
+            {
+              "x": 4.7,
+              "y": 6.3
+            },
+            {
+              "x": 4.9,
+              "y": 6.95
+            }
+          ],
+          "type": "curve",
+          "at": "potassio,"
+        },
+        {
+          "id": "",
+          "text": "K+ ESCE",
+          "size": "medium",
+          "x": 10.5,
+          "y": 4.6,
+          "x2": 4.6,
+          "y2": 4.8,
+          "w": 0,
+          "h": 0,
+          "color": "green",
+          "fill": "none",
+          "target": "",
+          "points": [],
+          "type": "label",
+          "at": "esce"
+        },
+        {
+          "id": "",
+          "text": "CANALI",
+          "size": "medium",
+          "x": 13.6,
+          "y": 2.4,
+          "x2": 0,
+          "y2": 4.8,
+          "w": 0,
+          "h": 0,
+          "color": "black",
+          "fill": "none",
+          "target": "",
+          "points": [],
+          "type": "brace",
+          "at": "esce"
+        },
+        {
+          "id": "",
+          "text": "",
+          "size": "medium",
+          "x": 0,
+          "y": 0,
+          "x2": 0,
+          "y2": 0,
+          "w": 0,
+          "h": 0,
+          "color": "blue",
+          "fill": "none",
+          "target": "",
+          "points": [
+            {
+              "x": 4.9,
+              "y": 6.95
+            },
+            {
+              "x": 5.3,
+              "y": 6.9
+            },
+            {
+              "x": 5.9,
+              "y": 6.6
+            },
+            {
+              "x": 7,
+              "y": 6.5
+            },
+            {
+              "x": 8.8,
+              "y": 6.5
+            }
+          ],
+          "type": "curve",
+          "at": "troppo:"
+        },
+        {
+          "id": "",
+          "text": "",
+          "size": "medium",
+          "x": 6.2,
+          "y": 8.2,
+          "x2": 5.1,
+          "y2": 7.05,
+          "w": 0,
+          "h": 0,
+          "color": "green",
+          "fill": "none",
+          "target": "",
+          "points": [],
+          "type": "arrow",
+          "at": "l'iperpolarizzazione."
+        },
+        {
+          "id": "",
+          "text": "IPERPOLARIZZAZIONE",
+          "size": "small",
+          "x": 6.3,
+          "y": 8.4,
+          "x2": 0,
+          "y2": 0,
+          "w": 0,
+          "h": 0,
+          "color": "green",
+          "fill": "none",
+          "target": "",
+          "points": [],
+          "type": "text",
+          "at": "l'iperpolarizzazione."
+        }
+      ]
+    },
+    {
+      "title": "Domanda per te",
+      "endsWithQuestion": true,
+      "isKey": false,
+      "socraticQuestion": "",
+      "expectedAnswer": "",
+      "hint": "",
+      "speech": "Ora pensa tu: se un farmaco blocca i canali del sodio, quale tratto della curva sparisce, e perché?",
+      "drawings": [
+        {
+          "id": "q",
+          "text": "BLOCCO I CANALI NA+ → ?",
+          "size": "medium",
+          "x": 9.5,
+          "y": 7.6,
+          "x2": 0,
+          "y2": 0,
+          "w": 0,
+          "h": 0,
+          "color": "green",
+          "fill": "none",
+          "target": "",
+          "points": [],
+          "type": "text",
+          "at": "farmaco"
+        },
+        {
+          "id": "",
+          "text": "",
+          "size": "medium",
+          "x": 0,
+          "y": 0,
+          "x2": 0,
+          "y2": 0,
+          "w": 0,
+          "h": 0,
+          "color": "green",
+          "fill": "none",
+          "target": "q",
+          "points": [],
+          "type": "box",
+          "at": "sparisce,"
+        },
+        {
+          "id": "",
+          "text": "",
+          "size": "medium",
+          "x": 0,
+          "y": 0,
+          "x2": 0,
+          "y2": 0,
+          "w": 0,
+          "h": 0,
+          "color": "red",
+          "fill": "none",
+          "target": "depol",
+          "points": [],
+          "type": "underline",
+          "at": "curva"
+        }
+      ]
+    }
+  ],
+  "exportedAt": 1796774400000,
+  "review": {
+    "notes": {
+      "summary": "Il potenziale d’azione è un rapido cambio di voltaggio della membrana del neurone: parte quando uno stimolo supera la soglia, sale per l’ingresso del sodio e torna giù per l’uscita del potassio.",
+      "sections": [
+        {
+          "step": 0,
+          "title": "Il neurone a riposo",
+          "points": [
+            "A riposo l’interno è negativo rispetto all’esterno: circa −70 mV.",
+            "Questo valore si chiama potenziale di riposo."
+          ]
+        },
+        {
+          "step": 1,
+          "title": "La soglia",
+          "points": [
+            "Uno stimolo depolarizza un poco la membrana.",
+            "Se arriva alla soglia, circa −55 mV, il potenziale d’azione parte.",
+            "Sotto la soglia non succede nulla: è “tutto o nulla”."
+          ]
+        },
+        {
+          "step": 2,
+          "title": "Depolarizzazione",
+          "points": [
+            "Si aprono i canali del sodio voltaggio-dipendenti.",
+            "Il sodio entra seguendo il gradiente e l’interno diventa positivo, fino a circa +30 mV."
+          ]
+        },
+        {
+          "step": 3,
+          "title": "Ripolarizzazione",
+          "points": [
+            "I canali del sodio si chiudono e si aprono quelli del potassio.",
+            "Il potassio esce e la membrana torna negativa.",
+            "Per un attimo scende sotto il riposo: iperpolarizzazione."
+          ]
+        },
+        {
+          "step": 4,
+          "title": "Domanda per te",
+          "points": [
+            "Bloccare i canali del sodio impedisce la depolarizzazione: niente potenziale d’azione."
+          ]
+        }
+      ],
+      "terms": [
+        {
+          "term": "Potenziale di riposo",
+          "definition": "Voltaggio della membrana a riposo, circa −70 mV."
+        },
+        {
+          "term": "Soglia",
+          "definition": "Voltaggio, circa −55 mV, oltre il quale parte il potenziale d’azione."
+        },
+        {
+          "term": "Depolarizzazione",
+          "definition": "Fase in cui l’interno diventa meno negativo e poi positivo per l’ingresso del sodio."
+        },
+        {
+          "term": "Iperpolarizzazione",
+          "definition": "Breve discesa sotto il potenziale di riposo dopo la ripolarizzazione."
+        }
+      ]
+    },
+    "quiz": {
+      "multipleChoice": [
+        {
+          "step": 0,
+          "question": "Qual è circa il potenziale di riposo di un neurone?",
+          "options": [
+            "+30 mV",
+            "−55 mV",
+            "−70 mV",
+            "0 mV"
+          ],
+          "correct": 2,
+          "explanation": "A riposo l’interno è negativo, circa −70 mV."
+        },
+        {
+          "step": 1,
+          "question": "Cosa succede se uno stimolo non raggiunge la soglia?",
+          "options": [
+            "Parte un potenziale d’azione più piccolo",
+            "Non parte nessun potenziale d’azione",
+            "Il neurone si iperpolarizza",
+            "Si aprono i canali del potassio"
+          ],
+          "correct": 1,
+          "explanation": "Il potenziale d’azione è tutto o nulla: sotto soglia non parte."
+        },
+        {
+          "step": 2,
+          "question": "Quale ione entra durante la depolarizzazione?",
+          "options": [
+            "Potassio",
+            "Cloro",
+            "Calcio",
+            "Sodio"
+          ],
+          "correct": 3,
+          "explanation": "Si aprono i canali del sodio e il sodio entra."
+        },
+        {
+          "step": 3,
+          "question": "Perché la membrana torna negativa?",
+          "options": [
+            "Il sodio esce",
+            "Il potassio esce",
+            "Il potassio entra",
+            "Il cloro esce"
+          ],
+          "correct": 1,
+          "explanation": "Durante la ripolarizzazione il potassio esce dalla cellula."
+        }
+      ],
+      "flashcards": [
+        {
+          "step": 0,
+          "front": "Potenziale di riposo",
+          "back": "Circa −70 mV, interno negativo."
+        },
+        {
+          "step": 1,
+          "front": "Valore della soglia",
+          "back": "Circa −55 mV."
+        },
+        {
+          "step": 2,
+          "front": "Picco del potenziale d’azione",
+          "back": "Circa +30 mV."
+        },
+        {
+          "step": 2,
+          "front": "Ione della depolarizzazione",
+          "back": "Sodio, che entra."
+        },
+        {
+          "step": 3,
+          "front": "Ione della ripolarizzazione",
+          "back": "Potassio, che esce."
+        },
+        {
+          "step": 3,
+          "front": "Iperpolarizzazione",
+          "back": "Breve discesa sotto il riposo."
+        }
+      ],
+      "open": [
+        {
+          "step": 4,
+          "question": "Un farmaco blocca i canali del sodio: cosa succede al potenziale d’azione e perché?",
+          "expectedAnswer": "Non parte: senza ingresso di sodio la membrana non si depolarizza oltre la soglia."
+        },
+        {
+          "step": 1,
+          "question": "Perché si dice che il potenziale d’azione è “tutto o nulla”?",
+          "expectedAnswer": "Perché parte sempre uguale se si supera la soglia, e non parte affatto se non la si raggiunge."
+        }
+      ]
+    },
+    "progress": {
+      "score": null,
+      "unknownCards": []
+    }
+  }
+}

@@ -5,6 +5,8 @@ import { SAMPLE_LESSON, toPlayable, type PlayableLesson } from './format/index.t
 import { SAMPLE_REVIEW, askedQuestions, type ReviewProgress } from './review/index.ts'
 import { ReviewScreen } from './review-screen/ReviewScreen.tsx'
 import { ArchiveScreen } from './screens/ArchiveScreen.tsx'
+import { CLASS_CATALOG, isClassRecord, loadClassLesson } from './catalog/index.ts'
+import { ClassLessonsScreen } from './screens/ClassLessonsScreen.tsx'
 import { LessonScreen } from './lesson-screen/LessonScreen.tsx'
 import { ErrorScreen } from './screens/ErrorScreen.tsx'
 import { GeneratingScreen } from './screens/GeneratingScreen.tsx'
@@ -17,6 +19,7 @@ import { STRINGS, fill, type UiLanguage } from './strings.ts'
 type Screen =
   | { name: 'home' }
   | { name: 'archive' }
+  | { name: 'classLessons' }
   | { name: 'settings'; then: 'home' | 'question' }
   | { name: 'question'; error?: string }
   | { name: 'generating'; startedAt: number; progress: RoutedProgress | null }
@@ -75,11 +78,29 @@ export default function App({ lang = 'it' }: { lang?: UiLanguage }) {
     await store.put(record)
   }
 
+  /**
+   * Una Lezione di classe entra in "Le mie lezioni" la prima volta che lo Studente la ripassa,
+   * fa il quiz o chiede un'altra spiegazione: così punteggi e progressi restano suoi.
+   */
+  const copyIfClass = (record: LessonRecord) => {
+    if (isClassRecord(record.id)) void store.put(record).catch(() => undefined)
+  }
+
+  /** Una Lezione di classe già copiata si riapre dalla copia, con i suoi progressi. */
+  const openClassLesson = async (path: string) => {
+    const id = `class:${path}`
+    const copy = await store.get(id).catch(() => undefined)
+    openRecord(copy ?? (await loadClassLesson(path)))
+  }
+
   const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
   /** Il Ripasso della Lezione: già pronto, oppure chiesto al Servizio IA. */
   const openReview = async (record: LessonRecord, lesson: PlayableLesson) => {
-    if (record.review) return setScreen({ name: 'review', record, lesson, loading: false, error: null })
+    if (record.review) {
+      copyIfClass(record)
+      return setScreen({ name: 'review', record, lesson, loading: false, error: null })
+    }
     if (!isReady(settings)) return setScreen({ name: 'review', record, lesson, loading: false, error: t['review.noAi'] })
     setScreen({ name: 'review', record, lesson, loading: true, error: null })
     try {
@@ -157,13 +178,15 @@ export default function App({ lang = 'it' }: { lang?: UiLanguage }) {
   }
 
   /** "Rispiegamelo in un altro modo": stessa Domanda e stesso Allegato, un altro approccio. */
-  const reexplain = (record: LessonRecord, lesson: PlayableLesson) =>
+  const reexplain = (record: LessonRecord, lesson: PlayableLesson) => {
+    copyIfClass(record)
     void produce({
       question: record.question || lesson.title,
       languageCode: record.language,
       attachment: record.attachment ?? undefined,
       differentFrom: lesson,
     })
+  }
 
   const produce = async (request: GenerationRequest) => {
     lastRequestRef.current = request
@@ -267,6 +290,15 @@ export default function App({ lang = 'it' }: { lang?: UiLanguage }) {
           onBack={() => setScreen({ name: 'question' })}
         />
       )
+    case 'classLessons':
+      return (
+        <ClassLessonsScreen
+          strings={t}
+          catalog={CLASS_CATALOG}
+          onOpen={(entry) => openClassLesson(entry.path)}
+          onBack={() => setScreen({ name: 'home' })}
+        />
+      )
     case 'archive':
       return (
         <ArchiveScreen
@@ -274,6 +306,7 @@ export default function App({ lang = 'it' }: { lang?: UiLanguage }) {
           store={store}
           onOpen={(record) => openRecord(record)}
           onReview={(record) => void openReview(record, toPlayable(record.lesson).lesson)}
+          subjects={CLASS_CATALOG.subjects}
           onBack={() => setScreen({ name: 'home' })}
         />
       )
@@ -355,6 +388,9 @@ export default function App({ lang = 'it' }: { lang?: UiLanguage }) {
             </button>
             <button type="button" className="home-secondary" onClick={() => setScreen({ name: 'archive' })}>
               {t.myLessons}
+            </button>
+            <button type="button" className="home-secondary" onClick={() => setScreen({ name: 'classLessons' })}>
+              {t.classLessons}
             </button>
             <button type="button" className="home-secondary" onClick={() => openRecord(sampleRef.current)}>
               {t.trySample}

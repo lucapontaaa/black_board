@@ -361,3 +361,57 @@ body {
 .page button.danger {
   color: #a1360f;
 }
+
+/* --- schede (ripasso, materie) --------------------------------------------------- */
+.tabs {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  border-bottom: 1px solid #d9d6cc;
+  margin-bottom: 18px;
+}
+
+.tabs .spacer {
+  flex: 1;
+}
+
+.page .tabs button.tab {
+  border: 1px solid transparent;
+  border-bottom: none;
+  border-radius: 8px 8px 0 0;
+  background: transparent;
+  font-weight: 600;
+  color: #6f6c63;
+}
+
+.page .tabs button.tab.active {
+  border-color: #d9d6cc;
+  background: #fff;
+  color: var(--ink);
+  margin-bottom: -1px;
+}
+
+/* --- lezioni di classe ------------------------------------------------------------ */
+.subject-tabs {
+  flex-wrap: wrap;
+}
+
+.class-search {
+  width: min(480px, 100%);
+}
+
+.propose-box {
+  display: grid;
+  gap: 8px;
+  flex-basis: 100%;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #f3f1ea;
+}
+
+.propose-box .button-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
