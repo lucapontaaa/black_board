@@ -17,10 +17,20 @@ export interface LessonPlayer {
   jumpTo(step: number): Promise<void>
   setMode(mode: PlayerMode): void
   setVoice(name: string): void
+  setSocratic(on: boolean): void
+  /** Mostra il Passo chiave dopo la Domanda socratica (zittisce prima il Tutor). */
+  revealKeyStep(): Promise<void>
+  /** Il Tutor dice una frase fuori dal parlato del passo (domanda, indizio, commento). */
+  say(text: string): void
 }
 
 /** @param lang codice della lingua della lezione, per esempio "it-IT" */
-export function useLessonPlayer(svgRef: RefObject<SVGSVGElement | null>, lesson: PlayableLesson, lang: string): LessonPlayer {
+export function useLessonPlayer(
+  svgRef: RefObject<SVGSVGElement | null>,
+  lesson: PlayableLesson,
+  lang: string,
+  socratic = false,
+): LessonPlayer {
   const speaker = useMemo(() => new WebSpeaker(), [])
   const playerRef = useRef<Player | null>(null)
   const [state, setState] = useState<PlayerState | null>(null)
@@ -40,15 +50,23 @@ export function useLessonPlayer(svgRef: RefObject<SVGSVGElement | null>, lesson:
 
   const selectedVoice = voices.find((v) => v.name === voiceName) ?? null
   const voiceRef = useRef(selectedVoice)
+  const socraticRef = useRef(socratic)
   useEffect(() => {
     voiceRef.current = selectedVoice
+    socraticRef.current = socratic
   })
 
   useEffect(() => {
     const svg = svgRef.current
     if (!svg) return
     const board = new Board(svg)
-    const player = new Player(board, lesson, { speaker, lang, voice: voiceRef.current, onState: setState })
+    const player = new Player(board, lesson, {
+      speaker,
+      lang,
+      voice: voiceRef.current,
+      socratic: socraticRef.current,
+      onState: setState,
+    })
     playerRef.current = player
     setState(player.state)
     return () => {
@@ -83,5 +101,16 @@ export function useLessonPlayer(svgRef: RefObject<SVGSVGElement | null>, lesson:
     },
     setMode: (mode) => playerRef.current?.setMode(mode),
     setVoice: setVoiceName,
+    setSocratic: (on) => playerRef.current?.setSocratic(on),
+    revealKeyStep: async () => {
+      await speaker.cancel()
+      await fontsReady()
+      playerRef.current?.revealKeyStep()
+    },
+    say: (text) => {
+      void speaker.cancel().then(() =>
+        speaker.speak(text, { lang, voice: voiceRef.current }, { onBoundary: () => undefined, onEnd: () => undefined }),
+      )
+    },
   }
 }

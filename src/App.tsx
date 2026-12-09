@@ -18,6 +18,12 @@ type Screen =
   | { name: 'error'; message: string; detail?: string; suggestSettings: boolean }
   | { name: 'lesson'; lesson: PlayableLesson; lang: string }
 
+/** La Lezione riassunta per l'IA: titolo e parlato dei passi. */
+const outlineOf = (lesson: PlayableLesson) => ({
+  title: lesson.title,
+  steps: lesson.steps.map((s) => ({ title: s.title, speech: s.speech })),
+})
+
 export default function App({ lang = 'it' }: { lang?: UiLanguage }) {
   const t = STRINGS[lang]
   const [screen, setScreen] = useState<Screen>({ name: 'home' })
@@ -25,6 +31,31 @@ export default function App({ lang = 'it' }: { lang?: UiLanguage }) {
   const [question, setQuestion] = useState<QuestionInput>(() => ({ question: '', file: null, languageCode: settings.lessonLanguage }))
   const abortRef = useRef<AbortController | null>(null)
   const sample = useMemo(() => toPlayable(SAMPLE_LESSON).lesson, [])
+
+  const updateSettings = (next: Settings) => {
+    setSettings(next)
+    saveSettings(next)
+  }
+
+  const evaluatorFor = (lesson: PlayableLesson, langCode: string) => {
+    if (!isReady(settings) || !settings.provider) return undefined
+    const ai = createAi({ provider: settings.provider, apiKey: currentKey(settings), model: settings.models[settings.provider] || undefined })
+    return async (stepIndex: number, answer: string, attempt: 1 | 2) => {
+      const key = lesson.steps[stepIndex].key
+      if (!key) throw new Error('Questo passo non ha una domanda.')
+      const result = await ai.evaluateAnswer({
+        lesson: outlineOf(lesson),
+        stepIndex,
+        question: key.question,
+        expectedAnswer: key.expectedAnswer,
+        hint: key.hint,
+        answer,
+        attempt,
+        language: languageByCode(langCode).name,
+      })
+      return result.value
+    }
+  }
 
   const newLesson = () => setScreen(isReady(settings) ? { name: 'question' } : { name: 'settings', then: 'question' })
 
@@ -70,8 +101,7 @@ export default function App({ lang = 'it' }: { lang?: UiLanguage }) {
           strings={t}
           onBack={() => setScreen({ name: 'home' })}
           onSave={(next) => {
-            setSettings(next)
-            saveSettings(next)
+            updateSettings(next)
             setQuestion((q) => (q.question || q.file ? q : { ...q, languageCode: next.lessonLanguage }))
             setScreen(screen.then === 'question' ? { name: 'question' } : { name: 'home' })
           }}
@@ -115,7 +145,17 @@ export default function App({ lang = 'it' }: { lang?: UiLanguage }) {
         />
       )
     case 'lesson':
-      return <LessonScreen lesson={screen.lesson} lang={screen.lang} strings={t} onBack={() => setScreen({ name: 'home' })} />
+      return (
+        <LessonScreen
+          lesson={screen.lesson}
+          lang={screen.lang}
+          strings={t}
+          socratic={settings.socratic}
+          onSocraticChange={(socratic) => updateSettings({ ...settings, socratic })}
+          evaluate={evaluatorFor(screen.lesson, screen.lang)}
+          onBack={() => setScreen({ name: 'home' })}
+        />
+      )
     case 'home':
       return (
         <main className="home">

@@ -12,6 +12,8 @@ export interface Settings {
   rememberKey: boolean
   /** Codice della lingua delle lezioni. */
   lessonLanguage: string
+  /** Metodo socratico attivo all'apertura delle lezioni. */
+  socratic: boolean
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -20,6 +22,7 @@ export const DEFAULT_SETTINGS: Settings = {
   apiKeys: {},
   rememberKey: true,
   lessonLanguage: 'it-IT',
+  socratic: false,
 }
 
 const STORAGE_KEY = 'black_board.settings.v1'
@@ -51,6 +54,7 @@ export function loadSettings(storage: KeyValueStorage | null = browserStorage())
       apiKeys: stringRecord(data.apiKeys),
       rememberKey: data.rememberKey !== false,
       lessonLanguage: typeof data.lessonLanguage === 'string' ? data.lessonLanguage : DEFAULT_SETTINGS.lessonLanguage,
+      socratic: data.socratic === true,
     }
   } catch {
     return { ...DEFAULT_SETTINGS }

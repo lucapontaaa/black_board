@@ -1,8 +1,10 @@
 // Schermata Lezione, "quaderno a passi": piano a sinistra, Lavagna al centro, parlato sotto.
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { BOARD_HEIGHT, BOARD_WIDTH } from '../board/index.ts'
 import type { PlayableLesson } from '../format/index.ts'
 import type { PlayerMode } from '../player/index.ts'
+import type { Evaluation } from '../socratic/dialogue.ts'
+import { SocraticPanel } from '../socratic/SocraticPanel.tsx'
 import type { Strings } from '../strings.ts'
 import { useLessonPlayer } from './useLessonPlayer.ts'
 import { canGoNext, captionParts, mainAction, planItemState } from './view.ts'
@@ -16,11 +18,19 @@ export interface LessonScreenProps {
   onBack?: () => void
   /** "Non ho capito questo passo": il Foglio volante arriva con un ticket successivo. */
   onNotUnderstood?: (step: number) => void
+  /** Metodo socratico attivo all'apertura. */
+  socratic?: boolean
+  onSocraticChange?: (on: boolean) => void
+  /** Valuta una risposta socratica con il Servizio IA; senza, lo Studente si corregge da sé. */
+  evaluate?: (stepIndex: number, answer: string, attempt: 1 | 2) => Promise<Evaluation>
 }
 
-export function LessonScreen({ lesson, lang, strings: t, onBack, onNotUnderstood }: LessonScreenProps) {
+export function LessonScreen(props: LessonScreenProps) {
+  const { lesson, lang, strings: t, onBack, onNotUnderstood, evaluate } = props
   const svgRef = useRef<SVGSVGElement>(null)
-  const p = useLessonPlayer(svgRef, lesson, lang)
+  const [socratic, setSocratic] = useState(props.socratic ?? false)
+  const p = useLessonPlayer(svgRef, lesson, lang, socratic)
+  const hasKeySteps = lesson.steps.some((s) => s.key)
   const state = p.state
   const step = state && state.step >= 0 ? lesson.steps[state.step] : null
   const action = state ? mainAction(state) : 'none'
@@ -50,6 +60,14 @@ export function LessonScreen({ lesson, lang, strings: t, onBack, onNotUnderstood
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [])
+
+  const toggleSocratic = (on: boolean) => {
+    setSocratic(on)
+    p.setSocratic(on)
+    props.onSocraticChange?.(on)
+    // spento mentre il Tutor aspetta una risposta: il passo si mostra subito
+    if (!on && state?.status === 'socratic') void p.revealKeyStep()
+  }
 
   const caption = step && state ? captionParts(step.speech, state) : null
   const mainLabel = { start: t.start, pause: t.pause, resume: t.resume, restart: t.restart, none: t.pause }[action]
@@ -106,6 +124,12 @@ export function LessonScreen({ lesson, lang, strings: t, onBack, onNotUnderstood
               ))}
             </select>
           </label>
+          {hasKeySteps && (
+            <label className="toggle" title={t['socratic.toggleHint']}>
+              <input type="checkbox" checked={socratic} onChange={(e) => toggleSocratic(e.target.checked)} />
+              {t['socratic.toggle']}
+            </label>
+          )}
           <span className="spacer" />
           {onNotUnderstood && step && (
             <button type="button" onClick={() => state && onNotUnderstood(state.step)}>
@@ -116,6 +140,19 @@ export function LessonScreen({ lesson, lang, strings: t, onBack, onNotUnderstood
 
         <div className="board-frame">
           <svg ref={svgRef} className="board" viewBox={`0 0 ${BOARD_WIDTH} ${BOARD_HEIGHT}`} preserveAspectRatio="xMidYMid meet" />
+          {state?.status === 'socratic' && step?.key && (
+            <SocraticPanel
+              key={state.step}
+              strings={t}
+              stepIndex={state.step}
+              keyInfo={step.key}
+              stepTitles={lesson.steps.map((s) => s.title)}
+              evaluate={evaluate && ((answer, attempt) => evaluate(state.step, answer, attempt))}
+              say={p.say}
+              onReveal={() => void p.revealKeyStep()}
+              onResume={(i) => void p.jumpTo(i)}
+            />
+          )}
         </div>
 
         <div className="lesson-caption" aria-live="polite">

@@ -209,3 +209,110 @@
     border-bottom: 1px solid #d9d6cc;
   }
 }
+
+/* --- metodo socratico ------------------------------------------------------------- */
+.board-frame {
+  position: relative;
+}
+
+.lesson-toolbar .toggle {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  font-size: 0.92rem;
+  cursor: pointer;
+}
+
+.socratic-panel {
+  position: absolute;
+  left: 50%;
+  bottom: 28px;
+  transform: translateX(-50%);
+  width: min(720px, calc(100% - 48px));
+  max-height: calc(100% - 40px);
+  overflow: auto;
+  background: #fffdf6;
+  border: 2px solid #2f8a3a;
+  border-radius: 14px;
+  padding: 14px 18px;
+  box-shadow: 0 10px 30px #0000001f;
+}
+
+.socratic-label {
+  margin: 0;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: #2f8a3a;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.socratic-question {
+  margin: 6px 0 10px;
+  font-family: var(--font-hand);
+  font-size: 1.35rem;
+  line-height: 1.35;
+}
+
+.socratic-feedback,
+.socratic-solution {
+  margin: 8px 0;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: #f3f1ea;
+}
+
+.socratic-feedback.verdict-correct {
+  background: #e6f4e7;
+}
+
+.socratic-feedback.verdict-partial {
+  background: #fdf3d6;
+}
+
+.socratic-feedback.verdict-wrong {
+  background: #fdeee8;
+}
+
+.socratic-solution {
+  background: #e8eefb;
+}
+
+.socratic-form textarea {
+  width: 100%;
+  font: inherit;
+  font-size: 1rem;
+  padding: 8px 10px;
+  border: 1px solid #cfccc2;
+  border-radius: 8px;
+  resize: vertical;
+}
+
+.socratic-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.socratic-actions button {
+  font: inherit;
+  font-size: 0.92rem;
+  padding: 7px 12px;
+  border: 1px solid #cfccc2;
+  border-radius: 8px;
+  background: #fff;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.socratic-actions button.primary {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: #fff;
+}
+
+.socratic-actions button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
