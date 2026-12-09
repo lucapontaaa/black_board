@@ -30,6 +30,12 @@ export interface LessonScreenProps {
   notice?: string
   /** Valuta una risposta socratica con il Servizio IA; senza, lo Studente si corregge da sé. */
   evaluate?: (stepIndex: number, answer: string, attempt: 1 | 2) => Promise<Evaluation>
+  /** Passo (da 0) da cui partire subito, per esempio da "Rivedi il passo". */
+  startAtStep?: number
+  /** A fine lezione: "Ripassa". Senza, il pulsante non compare. */
+  onReview?: () => void
+  /** A fine lezione: "Rispiegamelo in un altro modo" (con il Servizio IA). */
+  onReexplain?: () => void
 }
 
 export interface SideSheetResult {
@@ -90,6 +96,15 @@ export function LessonScreen(props: LessonScreenProps) {
     // spento mentre il Tutor aspetta una risposta: il passo si mostra subito
     if (!on && state?.status === 'socratic') void p.revealKeyStep()
   }
+
+  // "Rivedi il passo": la lezione si apre già su quel passo
+  const startedAtRef = useRef(false)
+  const hasState = state !== null
+  useEffect(() => {
+    if (!hasState || startedAtRef.current || props.startAtStep === undefined) return
+    startedAtRef.current = true
+    void p.jumpTo(props.startAtStep)
+  }, [hasState, props.startAtStep, p])
 
   const caption = step && state ? captionParts(step.speech, state) : null
   const mainLabel = { start: t.start, pause: t.pause, resume: t.resume, restart: t.restart, none: t.pause }[action]
@@ -241,6 +256,21 @@ export function LessonScreen(props: LessonScreenProps) {
             {state && state.step >= 0 && ` · ${state.step + 1}/${lesson.steps.length}`}
             <span className="shortcuts"> · {t.shortcuts}</span>
           </p>
+          {state?.status === 'finished' && (props.onReview || props.onReexplain) && (
+            <div className="lesson-end">
+              <strong>{t['end.title']}</strong>
+              {props.onReview && (
+                <button type="button" className="primary-button" title={t['end.reviewHint']} onClick={props.onReview}>
+                  {t['end.review']}
+                </button>
+              )}
+              {props.onReexplain && (
+                <button type="button" title={t['end.againHint']} onClick={props.onReexplain}>
+                  {t['end.again']}
+                </button>
+              )}
+            </div>
+          )}
           {props.notice && <p className="premium-hint warning">{props.notice}</p>}
           {p.suggestPremium && <p className="premium-hint">{t.premiumHint}</p>}
         </div>

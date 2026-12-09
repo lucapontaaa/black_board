@@ -411,3 +411,14 @@
 .side-sheet-caption .unsaid {
   color: #a19e94;
 }
+
+.lesson-end {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #f3f1ea;
+}

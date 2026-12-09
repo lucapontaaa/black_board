@@ -3,14 +3,14 @@
 import { PROVIDERS } from './providers.ts'
 import type { ProviderId } from './types.ts'
 
-export type Task = 'material' | 'lesson' | 'evaluate' | 'sideSheet'
+export type Task = 'material' | 'lesson' | 'evaluate' | 'sideSheet' | 'review'
 
-export const TASKS: readonly Task[] = ['material', 'lesson', 'evaluate', 'sideSheet']
+export const TASKS: readonly Task[] = ['material', 'lesson', 'evaluate', 'sideSheet', 'review']
 
 /**
  * Ordine di preferenza per compito. Scelta iniziale, da rivedere con prove vere:
  * - leggere PDF e foto: Gemini (PDF nativi fino a 1000 pagine, contesto 1M, gratuito), poi Claude;
- * - scrivere e spiegare (lezione e Foglio volante): Claude, poi Gemini;
+ * - scrivere e spiegare (lezione, Foglio volante, Ripasso): Claude, poi Gemini;
  * - valutare una risposta: Claude (Haiku, veloce ed economico), poi Gemini Flash.
  * Groq, OpenRouter e Qwen restano come riserve.
  */
@@ -19,6 +19,7 @@ export const TASK_PREFERENCE: Record<Task, readonly ProviderId[]> = {
   lesson: ['claude', 'gemini', 'groq', 'openrouter', 'qwen'],
   evaluate: ['claude', 'gemini', 'groq', 'openrouter', 'qwen'],
   sideSheet: ['claude', 'gemini', 'groq', 'openrouter', 'qwen'],
+  review: ['claude', 'gemini', 'groq', 'openrouter', 'qwen'],
 }
 
 /** Un servizio utilizzabile: chiave presente e, se serve, modello indicato. */

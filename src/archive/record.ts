@@ -1,6 +1,7 @@
 // Una Lezione salvata nell'Archivio del browser, con tutto ciò che serve per riaprirla ed esportarla.
 import type { Attachment } from '../ai/index.ts'
 import type { Lesson } from '../format/index.ts'
+import type { Review } from '../review/index.ts'
 
 export interface LessonRecord {
   id: string
@@ -16,6 +17,8 @@ export interface LessonRecord {
   model: string
   /** L'Allegato usato per generarla, se c'era. */
   attachment: Attachment | null
+  /** Appunti e Quiz, se lo Studente ha chiesto il Ripasso. */
+  review?: Review | null
 }
 
 export function newId(): string {

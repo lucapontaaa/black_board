@@ -1,7 +1,9 @@
 import { useMemo, useRef, useState } from 'react'
-import { AiError, createRouter, fileToAttachment, type RoutedProgress } from './ai/index.ts'
+import { AiError, createRouter, fileToAttachment, type Attachment, type RoutedProgress } from './ai/index.ts'
 import { IndexedDbStore, newId, type LessonRecord } from './archive/index.ts'
 import { SAMPLE_LESSON, toPlayable, type PlayableLesson } from './format/index.ts'
+import { SAMPLE_REVIEW, askedQuestions, type ReviewProgress } from './review/index.ts'
+import { ReviewScreen } from './review-screen/ReviewScreen.tsx'
 import { ArchiveScreen } from './screens/ArchiveScreen.tsx'
 import { LessonScreen } from './lesson-screen/LessonScreen.tsx'
 import { ErrorScreen } from './screens/ErrorScreen.tsx'
@@ -19,7 +21,31 @@ type Screen =
   | { name: 'question'; error?: string }
   | { name: 'generating'; startedAt: number; progress: RoutedProgress | null }
   | { name: 'error'; message: string; detail?: string; suggestSettings: boolean }
-  | { name: 'lesson'; lesson: PlayableLesson; lang: string; notice?: string }
+  | { name: 'lesson'; record: LessonRecord; lesson: PlayableLesson; notice?: string; startAtStep?: number }
+  | { name: 'review'; record: LessonRecord; lesson: PlayableLesson; loading: boolean; error: string | null }
+
+/** Cosa chiedere al Servizio IA per una Lezione (ripetibile con "Riprova"). */
+interface GenerationRequest {
+  question: string
+  languageCode: string
+  attachment?: Attachment
+  /** "Rispiegamelo in un altro modo": la Lezione da non ripetere. */
+  differentFrom?: PlayableLesson
+}
+
+/** La lezione d'esempio come se fosse in Archivio (non si salva): il suo Ripasso è già pronto. */
+const SAMPLE_ID = 'sample'
+const sampleRecord = (): LessonRecord => ({
+  id: SAMPLE_ID,
+  savedAt: 0,
+  language: 'it-IT',
+  question: SAMPLE_LESSON.title,
+  lesson: SAMPLE_LESSON,
+  provider: 'sample',
+  model: '',
+  attachment: null,
+  review: SAMPLE_REVIEW,
+})
 
 /** La Lezione riassunta per l'IA: titolo e parlato dei passi. */
 const outlineOf = (lesson: PlayableLesson) => ({
@@ -33,11 +59,51 @@ export default function App({ lang = 'it' }: { lang?: UiLanguage }) {
   const [settings, setSettings] = useState<Settings>(() => loadSettings())
   const [question, setQuestion] = useState<QuestionInput>(() => ({ question: '', file: null, languageCode: settings.lessonLanguage }))
   const abortRef = useRef<AbortController | null>(null)
-  const sample = useMemo(() => toPlayable(SAMPLE_LESSON).lesson, [])
+  const lastRequestRef = useRef<GenerationRequest | null>(null)
+  const sampleRef = useRef<LessonRecord>(sampleRecord())
   const store = useMemo(() => new IndexedDbStore(), [])
 
-  const openRecord = (record: LessonRecord) =>
-    setScreen({ name: 'lesson', lesson: toPlayable(record.lesson).lesson, lang: record.language })
+  const openRecord = (record: LessonRecord, startAtStep?: number) =>
+    setScreen({ name: 'lesson', record, lesson: toPlayable(record.lesson).lesson, startAtStep })
+
+  /** Salva le modifiche a una Lezione (Ripasso, punteggio); quella d'esempio resta in memoria. */
+  const saveRecord = async (record: LessonRecord) => {
+    if (record.id === SAMPLE_ID) {
+      sampleRef.current = record
+      return
+    }
+    await store.put(record)
+  }
+
+  const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error))
+
+  /** Il Ripasso della Lezione: già pronto, oppure chiesto al Servizio IA. */
+  const openReview = async (record: LessonRecord, lesson: PlayableLesson) => {
+    if (record.review) return setScreen({ name: 'review', record, lesson, loading: false, error: null })
+    if (!isReady(settings)) return setScreen({ name: 'review', record, lesson, loading: false, error: t['review.noAi'] })
+    setScreen({ name: 'review', record, lesson, loading: true, error: null })
+    try {
+      const ai = createRouter(availableProviders(settings))
+      const result = await ai.review({
+        lesson: outlineOf(lesson),
+        question: record.question,
+        language: languageByCode(record.language).name,
+      })
+      const updated = { ...record, review: result.value }
+      setScreen((s) => (s.name === 'review' && s.record.id === record.id ? { ...s, record: updated, loading: false } : s))
+      await saveRecord(updated).catch(() => undefined) // un ripasso non salvato si può rigenerare
+    } catch (error) {
+      setScreen((s) => (s.name === 'review' && s.record.id === record.id ? { ...s, loading: false, error: errorText(error) } : s))
+    }
+  }
+
+  const updateReview = (record: LessonRecord, change: (r: NonNullable<LessonRecord['review']>) => NonNullable<LessonRecord['review']>) => {
+    if (!record.review) return record
+    const updated = { ...record, review: change(record.review) }
+    setScreen((s) => (s.name === 'review' && s.record.id === record.id ? { ...s, record: updated } : s))
+    void saveRecord(updated).catch(() => undefined)
+    return updated
+  }
 
   const updateSettings = (next: Settings) => {
     setSettings(next)
@@ -80,14 +146,39 @@ export default function App({ lang = 'it' }: { lang?: UiLanguage }) {
 
   const generate = async (input: QuestionInput) => {
     setQuestion(input)
+    let attachment: Attachment | undefined
+    try {
+      attachment = input.file ? await fileToAttachment(input.file) : undefined
+    } catch (error) {
+      // un Allegato non valido si corregge nella schermata della Domanda
+      return setScreen({ name: 'question', error: errorText(error) })
+    }
+    await produce({ question: input.question, languageCode: input.languageCode, attachment })
+  }
+
+  /** "Rispiegamelo in un altro modo": stessa Domanda e stesso Allegato, un altro approccio. */
+  const reexplain = (record: LessonRecord, lesson: PlayableLesson) =>
+    void produce({
+      question: record.question || lesson.title,
+      languageCode: record.language,
+      attachment: record.attachment ?? undefined,
+      differentFrom: lesson,
+    })
+
+  const produce = async (request: GenerationRequest) => {
+    lastRequestRef.current = request
     const controller = new AbortController()
     abortRef.current = controller
     setScreen({ name: 'generating', startedAt: Date.now(), progress: null })
     try {
-      const attachment = input.file ? await fileToAttachment(input.file) : undefined
       const ai = createRouter(availableProviders(settings))
       const result = await ai.generateLesson(
-        { question: input.question, language: languageByCode(input.languageCode).name, attachment },
+        {
+          question: request.question,
+          language: languageByCode(request.languageCode).name,
+          attachment: request.attachment,
+          differentFrom: request.differentFrom ? outlineOf(request.differentFrom) : undefined,
+        },
         {
           signal: controller.signal,
           onProgress: (progress) => setScreen((s) => (s.name === 'generating' ? { ...s, progress } : s)),
@@ -98,26 +189,25 @@ export default function App({ lang = 'it' }: { lang?: UiLanguage }) {
       const record: LessonRecord = {
         id: newId(),
         savedAt: Date.now(),
-        language: input.languageCode,
-        question: input.question.trim(),
+        language: request.languageCode,
+        question: request.question.trim(),
         lesson: result.value,
         provider: result.provider,
         model: result.model,
-        attachment: attachment ?? null,
+        attachment: request.attachment ?? null,
+        review: null,
       }
       const notice = await store.put(record).then(
         () => undefined,
-        (error: unknown) => fill(t['archive.saveFailed'], { error: error instanceof Error ? error.message : String(error) }),
+        (error: unknown) => fill(t['archive.saveFailed'], { error: errorText(error) }),
       )
-      setScreen({ name: 'lesson', lesson: toPlayable(result.value).lesson, lang: input.languageCode, notice })
+      setScreen({ name: 'lesson', record, lesson: toPlayable(result.value).lesson, notice })
     } catch (error) {
       if (controller.signal.aborted) return
       const aiError = error instanceof AiError ? error : null
-      // un Allegato non valido si corregge nella schermata della Domanda
-      if (!aiError && error instanceof Error) return setScreen({ name: 'question', error: error.message })
       setScreen({
         name: 'error',
-        message: aiError?.message ?? String(error),
+        message: aiError?.message ?? errorText(error),
         detail: aiError?.detail,
         suggestSettings: aiError?.kind === 'auth' || aiError?.kind === 'unsupported',
       })
@@ -172,24 +262,85 @@ export default function App({ lang = 'it' }: { lang?: UiLanguage }) {
           message={screen.message}
           detail={screen.detail}
           suggestSettings={screen.suggestSettings}
-          onRetry={() => void generate(question)}
+          onRetry={() => (lastRequestRef.current ? void produce(lastRequestRef.current) : void generate(question))}
           onOpenSettings={() => setScreen({ name: 'settings', then: 'question' })}
           onBack={() => setScreen({ name: 'question' })}
         />
       )
     case 'archive':
-      return <ArchiveScreen strings={t} store={store} onOpen={openRecord} onBack={() => setScreen({ name: 'home' })} />
+      return (
+        <ArchiveScreen
+          strings={t}
+          store={store}
+          onOpen={(record) => openRecord(record)}
+          onReview={(record) => void openReview(record, toPlayable(record.lesson).lesson)}
+          onBack={() => setScreen({ name: 'home' })}
+        />
+      )
+    case 'review': {
+      const { record, lesson } = screen
+      const langName = languageByCode(record.language).name
+      const ai = isReady(settings) ? createRouter(availableProviders(settings)) : null
+      return (
+        <ReviewScreen
+          strings={t}
+          lesson={lesson}
+          review={record.review ?? null}
+          loading={screen.loading}
+          error={screen.error}
+          onRetry={() => void openReview(record, lesson)}
+          onBack={() => setScreen({ name: 'lesson', record, lesson })}
+          onReviewStep={(step) => setScreen({ name: 'lesson', record, lesson, startAtStep: step })}
+          onProgress={(progress: ReviewProgress) => updateReview(record, (r) => ({ ...r, progress }))}
+          onMoreQuiz={
+            ai && record.review
+              ? async () => {
+                  const result = await ai.moreQuiz({
+                    lesson: outlineOf(lesson),
+                    question: record.question,
+                    language: langName,
+                    avoid: askedQuestions(record.review!.quiz),
+                  })
+                  // le carte non sapute erano del quiz vecchio; l'ultimo punteggio resta
+                  updateReview(record, (r) => ({ ...r, quiz: result.value, progress: { ...r.progress, unknownCards: [] } }))
+                }
+              : undefined
+          }
+          evaluateOpen={
+            ai
+              ? async (step, q, expectedAnswer, answer) =>
+                  (
+                    await ai.evaluateAnswer({
+                      lesson: outlineOf(lesson),
+                      stepIndex: step,
+                      question: q,
+                      expectedAnswer,
+                      hint: '',
+                      answer,
+                      attempt: 2,
+                      language: langName,
+                    })
+                  ).value
+              : undefined
+          }
+        />
+      )
+    }
     case 'lesson':
       return (
         <LessonScreen
+          key={`${screen.record.id}-${screen.startAtStep ?? ''}`}
           lesson={screen.lesson}
-          lang={screen.lang}
+          lang={screen.record.language}
           strings={t}
           notice={screen.notice}
+          startAtStep={screen.startAtStep}
+          onReview={() => void openReview(screen.record, screen.lesson)}
+          onReexplain={isReady(settings) ? () => reexplain(screen.record, screen.lesson) : undefined}
           socratic={settings.socratic}
           onSocraticChange={(socratic) => updateSettings({ ...settings, socratic })}
-          evaluate={evaluatorFor(screen.lesson, screen.lang)}
-          explain={explainerFor(screen.lesson, screen.lang)}
+          evaluate={evaluatorFor(screen.lesson, screen.record.language)}
+          explain={explainerFor(screen.lesson, screen.record.language)}
           onBack={() => setScreen({ name: 'home' })}
         />
       )
@@ -205,7 +356,7 @@ export default function App({ lang = 'it' }: { lang?: UiLanguage }) {
             <button type="button" className="home-secondary" onClick={() => setScreen({ name: 'archive' })}>
               {t.myLessons}
             </button>
-            <button type="button" className="home-secondary" onClick={() => setScreen({ name: 'lesson', lesson: sample, lang: 'it-IT' })}>
+            <button type="button" className="home-secondary" onClick={() => openRecord(sampleRef.current)}>
               {t.trySample}
             </button>
           </p>

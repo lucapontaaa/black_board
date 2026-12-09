@@ -18,6 +18,19 @@ import {
 import { complete, modelsToTry, type Transport } from './providers.ts'
 import { withFallback, type Progress } from './retry.ts'
 import type { Attachment, ProviderId, Usage } from './types.ts'
+import {
+  EMPTY_PROGRESS,
+  QUIZ_SCHEMA,
+  REVIEW_SCHEMA,
+  ReviewFormatError,
+  moreQuizPrompts,
+  parseNotes,
+  parseQuiz,
+  reviewPrompts,
+  type Quiz,
+  type Review,
+  type ReviewInput,
+} from '../review/index.ts'
 
 export interface AiSettings {
   provider: ProviderId
@@ -66,6 +79,8 @@ export interface LessonRequest {
   attachment?: Attachment
   /** Appunti già estratti dal materiale da un altro servizio (al posto dell'Allegato). */
   material?: string
+  /** "Rispiegamelo in un altro modo": la Lezione precedente, da non ripetere. */
+  differentFrom?: { title: string; steps: readonly { title: string; speech: string }[] }
 }
 
 export function createAi(settings: AiSettings, deps: Dependencies = {}) {
@@ -100,9 +115,13 @@ export function createAi(settings: AiSettings, deps: Dependencies = {}) {
     /** Genera una Lezione dalla Domanda iniziale (e dall'eventuale Allegato). */
     generateLesson(input: LessonRequest, options: RequestOptions = {}): Promise<Generated<Lesson>> {
       const question = `Student's question: ${input.question.trim() || '(see the material)'}`
-      const prompt = input.material
-        ? `${question}\n\nSTUDY MATERIAL from the student's files (notes extracted for you; base the lesson on it):\n${input.material}`
-        : question
+      const material = input.material
+        ? `\n\nSTUDY MATERIAL from the student's files (notes extracted for you; base the lesson on it):\n${input.material}`
+        : ''
+      const previous = input.differentFrom
+        ? `\n\nANOTHER EXPLANATION: the student already saw the lesson below and wants the same topic explained IN A DIFFERENT WAY. Use another approach (other examples, analogies, a different order or a different main figure), not a rewording of it.\nPREVIOUS LESSON: ${input.differentFrom.title}\n${input.differentFrom.steps.map((s, i) => `${i + 1}. ${s.title}: ${s.speech}`).join('\n')}`
+        : ''
+      const prompt = question + material + previous
       return run(
         false,
         { system: systemPrompt(input.language), prompt, schema: LESSON_SCHEMA, schemaName: 'lesson', attachment: input.attachment },
@@ -121,6 +140,33 @@ export function createAi(settings: AiSettings, deps: Dependencies = {}) {
           if (!notes) throw new AiError('invalid-response', 'Il servizio non ha estratto nulla dal materiale.')
           return notes
         },
+        options,
+      )
+    },
+
+    /** Appunti e Quiz di una Lezione finita. */
+    review(input: ReviewInput, options: RequestOptions = {}): Promise<Generated<Review>> {
+      const steps = input.lesson.steps.length
+      return run(
+        false,
+        { ...reviewPrompts(input), schema: REVIEW_SCHEMA, schemaName: 'review' },
+        (json) =>
+          readReview(() => ({
+            notes: parseNotes(isRecord(json) ? json.notes : null, steps),
+            quiz: parseQuiz(isRecord(json) ? json.quiz : null, steps),
+            progress: { ...EMPTY_PROGRESS },
+          })),
+        options,
+      )
+    },
+
+    /** "Altre domande": un Quiz nuovo che evita quelle già fatte. */
+    moreQuiz(input: ReviewInput, options: RequestOptions = {}): Promise<Generated<Quiz>> {
+      const steps = input.lesson.steps.length
+      return run(
+        false,
+        { ...moreQuizPrompts(input), schema: QUIZ_SCHEMA, schemaName: 'quiz' },
+        (json) => readReview(() => parseQuiz(json, steps)),
         options,
       )
     },
@@ -157,6 +203,15 @@ function parseJson(text: string): unknown {
     return JSON.parse(trimmed)
   } catch {
     throw new AiError('invalid-response', 'La risposta non è JSON valido.', { detail: text.slice(0, 600) })
+  }
+}
+
+function readReview<T>(read: () => T): T {
+  try {
+    return read()
+  } catch (error) {
+    if (error instanceof ReviewFormatError) throw new AiError('invalid-response', `Ripasso non valido: ${error.message}`)
+    throw error
   }
 }
 
