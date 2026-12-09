@@ -1,0 +1,79 @@
+// Impostazioni dello Studente, salvate nel browser (localStorage).
+// La Chiave si salva solo se lo Studente lascia attivo "ricorda la chiave"; altrimenti vive in memoria.
+import { PROVIDERS, type ProviderId } from '../ai/index.ts'
+
+export interface Settings {
+  /** Nessun servizio predefinito: null finché lo Studente non ne sceglie uno. */
+  provider: ProviderId | null
+  /** Modello scelto per servizio ("" = quelli predefiniti). */
+  models: Partial<Record<ProviderId, string>>
+  /** Chiavi per servizio, così si può cambiare servizio senza reinserirle. */
+  apiKeys: Partial<Record<ProviderId, string>>
+  rememberKey: boolean
+  /** Codice della lingua delle lezioni. */
+  lessonLanguage: string
+}
+
+export const DEFAULT_SETTINGS: Settings = {
+  provider: null,
+  models: {},
+  apiKeys: {},
+  rememberKey: true,
+  lessonLanguage: 'it-IT',
+}
+
+const STORAGE_KEY = 'black_board.settings.v1'
+
+type KeyValueStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
+
+const browserStorage = (): KeyValueStorage | null => {
+  try {
+    return globalThis.localStorage ?? null
+  } catch {
+    return null // per esempio con i cookie bloccati
+  }
+}
+
+const isProvider = (v: unknown): v is ProviderId => typeof v === 'string' && v in PROVIDERS
+const stringRecord = (v: unknown): Partial<Record<ProviderId, string>> => {
+  if (typeof v !== 'object' || v === null) return {}
+  return Object.fromEntries(Object.entries(v).filter(([k, s]) => isProvider(k) && typeof s === 'string'))
+}
+
+export function loadSettings(storage: KeyValueStorage | null = browserStorage()): Settings {
+  const raw = storage?.getItem(STORAGE_KEY)
+  if (!raw) return { ...DEFAULT_SETTINGS }
+  try {
+    const data = JSON.parse(raw) as Record<string, unknown>
+    return {
+      provider: isProvider(data.provider) ? data.provider : null,
+      models: stringRecord(data.models),
+      apiKeys: stringRecord(data.apiKeys),
+      rememberKey: data.rememberKey !== false,
+      lessonLanguage: typeof data.lessonLanguage === 'string' ? data.lessonLanguage : DEFAULT_SETTINGS.lessonLanguage,
+    }
+  } catch {
+    return { ...DEFAULT_SETTINGS }
+  }
+}
+
+/** Salva le impostazioni; le chiavi solo se lo Studente vuole che vengano ricordate. */
+export function saveSettings(settings: Settings, storage: KeyValueStorage | null = browserStorage()): void {
+  const stored = { ...settings, apiKeys: settings.rememberKey ? settings.apiKeys : {} }
+  try {
+    storage?.setItem(STORAGE_KEY, JSON.stringify(stored))
+  } catch {
+    // spazio pieno o storage bloccato: le impostazioni restano valide per questa visita
+  }
+}
+
+export function currentKey(settings: Settings): string {
+  return settings.provider ? (settings.apiKeys[settings.provider] ?? '') : ''
+}
+
+/** Pronto per generare: servizio scelto, chiave presente e, se il servizio lo richiede, modello indicato. */
+export function isReady(settings: Settings): boolean {
+  if (!settings.provider) return false
+  const needsModel = PROVIDERS[settings.provider].models.length === 0
+  return currentKey(settings).trim() !== '' && (!needsModel || (settings.models[settings.provider] ?? '').trim() !== '')
+}

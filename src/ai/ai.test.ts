@@ -49,6 +49,10 @@ describe('errori HTTP', () => {
   it('distingue chiave sbagliata, servizio occupato e richiesta rifiutata', () => {
     expect(errorFromHttp(401, '', 'X').kind).toBe('auth')
     expect(errorFromHttp(403, '', 'X').fatal).toBe(true)
+    // Gemini: chiave sbagliata con HTTP 400
+    const geminiBadKey = '{"error":{"code":400,"message":"API key not valid. Please pass a valid API key.","status":"INVALID_ARGUMENT","details":[{"reason":"API_KEY_INVALID"}]}}'
+    expect(errorFromHttp(400, geminiBadKey, 'Gemini').kind).toBe('auth')
+    expect(errorFromHttp(400, '{"error":{"message":"model not found"}}', 'X').kind).toBe('bad-request')
     expect(errorFromHttp(429, '', 'X').retryable).toBe(true)
     expect(errorFromHttp(503, '', 'X').kind).toBe('busy')
     expect(errorFromHttp(400, 'schema', 'X')).toMatchObject({ kind: 'bad-request', status: 400, detail: 'schema' })
