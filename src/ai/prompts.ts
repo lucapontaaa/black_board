@@ -62,6 +62,34 @@ STUDENT'S ANSWER: ${input.answer}`
   return { system, prompt }
 }
 
+// --- lettura del materiale ------------------------------------------------------------------
+
+export const MATERIAL_SCHEMA = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['notes'],
+  properties: {
+    notes: { type: 'string', description: 'Detailed study notes extracted from the attached material.' },
+  },
+} as const
+
+export interface MaterialInput {
+  question: string
+  language: string
+}
+
+/** Un servizio legge PDF o foto e ne estrae appunti; un altro scrive poi la lezione. */
+export function materialPrompts(input: MaterialInput) {
+  const system = `You read study material (lecture slides, textbook pages, handwritten notes, photos of a whiteboard) for a tutor who will then explain it at a whiteboard.
+Write detailed notes in ${input.language} with everything needed to teach the student's question from this material:
+- the key facts, definitions, numbers, formulas (in plain text) and the order in which the material presents them;
+- every relevant figure or diagram described precisely: its parts, their labels, where they are relative to each other, arrows and what they mean, axes and curve shapes;
+- the material's own terminology, so the lesson matches the course.
+Do not explain or add anything that is not in the material. Do not shorten useful details: the tutor will not see the files.`
+  const prompt = `Student's question: ${input.question.trim() || '(none: cover the main content of the material)'}`
+  return { system, prompt }
+}
+
 // --- Foglio volante ---------------------------------------------------------------------------
 
 export const SIDE_SHEET_SCHEMA = {

@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react'
-import { AiError, createAi, fileToAttachment, type Progress } from './ai/index.ts'
+import { AiError, createRouter, fileToAttachment, type RoutedProgress } from './ai/index.ts'
 import { SAMPLE_LESSON, toPlayable, type PlayableLesson } from './format/index.ts'
 import { LessonScreen } from './lesson-screen/LessonScreen.tsx'
 import { ErrorScreen } from './screens/ErrorScreen.tsx'
@@ -7,14 +7,14 @@ import { GeneratingScreen } from './screens/GeneratingScreen.tsx'
 import { QuestionScreen, type QuestionInput } from './screens/QuestionScreen.tsx'
 import { SettingsScreen } from './screens/SettingsScreen.tsx'
 import { languageByCode } from './settings/languages.ts'
-import { currentKey, isReady, loadSettings, saveSettings, type Settings } from './settings/settings.ts'
+import { availableProviders, isReady, loadSettings, saveSettings, type Settings } from './settings/settings.ts'
 import { STRINGS, type UiLanguage } from './strings.ts'
 
 type Screen =
   | { name: 'home' }
   | { name: 'settings'; then: 'home' | 'question' }
   | { name: 'question'; error?: string }
-  | { name: 'generating'; startedAt: number; progress: Progress | null }
+  | { name: 'generating'; startedAt: number; progress: RoutedProgress | null }
   | { name: 'error'; message: string; detail?: string; suggestSettings: boolean }
   | { name: 'lesson'; lesson: PlayableLesson; lang: string }
 
@@ -38,8 +38,8 @@ export default function App({ lang = 'it' }: { lang?: UiLanguage }) {
   }
 
   const evaluatorFor = (lesson: PlayableLesson, langCode: string) => {
-    if (!isReady(settings) || !settings.provider) return undefined
-    const ai = createAi({ provider: settings.provider, apiKey: currentKey(settings), model: settings.models[settings.provider] || undefined })
+    if (!isReady(settings)) return undefined
+    const ai = createRouter(availableProviders(settings))
     return async (stepIndex: number, answer: string, attempt: 1 | 2) => {
       const key = lesson.steps[stepIndex].key
       if (!key) throw new Error('Questo passo non ha una domanda.')
@@ -60,14 +60,13 @@ export default function App({ lang = 'it' }: { lang?: UiLanguage }) {
   const newLesson = () => setScreen(isReady(settings) ? { name: 'question' } : { name: 'settings', then: 'question' })
 
   const generate = async (input: QuestionInput) => {
-    if (!settings.provider) return
     setQuestion(input)
     const controller = new AbortController()
     abortRef.current = controller
     setScreen({ name: 'generating', startedAt: Date.now(), progress: null })
     try {
       const attachment = input.file ? await fileToAttachment(input.file) : undefined
-      const ai = createAi({ provider: settings.provider, apiKey: currentKey(settings), model: settings.models[settings.provider] || undefined })
+      const ai = createRouter(availableProviders(settings))
       const result = await ai.generateLesson(
         { question: input.question, language: languageByCode(input.languageCode).name, attachment },
         {
@@ -108,17 +107,17 @@ export default function App({ lang = 'it' }: { lang?: UiLanguage }) {
         />
       )
     case 'question':
-      return settings.provider ? (
+      return (
         <QuestionScreen
           strings={t}
-          provider={settings.provider}
+          available={availableProviders(settings)}
           initial={question}
           error={screen.error}
           onSubmit={(input) => void generate(input)}
           onOpenSettings={() => setScreen({ name: 'settings', then: 'question' })}
           onBack={() => setScreen({ name: 'home' })}
         />
-      ) : null
+      )
     case 'generating':
       return (
         <GeneratingScreen

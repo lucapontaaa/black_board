@@ -7,6 +7,8 @@ import type { Lesson } from '../format/lesson.ts'
 import { AiError } from './errors.ts'
 import {
   EVALUATION_SCHEMA,
+  MATERIAL_SCHEMA,
+  materialPrompts,
   SIDE_SHEET_SCHEMA,
   evaluationPrompts,
   sideSheetPrompts,
@@ -62,6 +64,8 @@ export interface LessonRequest {
   /** Nome della lingua, per esempio "italiano" o "English". */
   language: string
   attachment?: Attachment
+  /** Appunti già estratti dal materiale da un altro servizio (al posto dell'Allegato). */
+  material?: string
 }
 
 export function createAi(settings: AiSettings, deps: Dependencies = {}) {
@@ -95,11 +99,28 @@ export function createAi(settings: AiSettings, deps: Dependencies = {}) {
   return {
     /** Genera una Lezione dalla Domanda iniziale (e dall'eventuale Allegato). */
     generateLesson(input: LessonRequest, options: RequestOptions = {}): Promise<Generated<Lesson>> {
-      const prompt = `Student's question: ${input.question.trim() || '(see the attached material)'}`
+      const question = `Student's question: ${input.question.trim() || '(see the material)'}`
+      const prompt = input.material
+        ? `${question}\n\nSTUDY MATERIAL from the student's files (notes extracted for you; base the lesson on it):\n${input.material}`
+        : question
       return run(
         false,
         { system: systemPrompt(input.language), prompt, schema: LESSON_SCHEMA, schemaName: 'lesson', attachment: input.attachment },
         (json) => readLesson(json),
+        options,
+      )
+    },
+
+    /** Legge l'Allegato e ne estrae appunti, per un altro servizio che scriverà la lezione. */
+    readMaterial(input: LessonRequest & { attachment: Attachment }, options: RequestOptions = {}): Promise<Generated<string>> {
+      return run(
+        false,
+        { ...materialPrompts(input), schema: MATERIAL_SCHEMA, schemaName: 'material', attachment: input.attachment },
+        (json) => {
+          const notes = isRecord(json) && typeof json.notes === 'string' ? json.notes.trim() : ''
+          if (!notes) throw new AiError('invalid-response', 'Il servizio non ha estratto nulla dal materiale.')
+          return notes
+        },
         options,
       )
     },

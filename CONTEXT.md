@@ -48,6 +48,8 @@ _Da evitare_: popup, spiegazione extra
 
 **Lezione di classe** (`ClassLesson`): una Lezione esportata come file e aggiunta alla repo, consultabile da tutti senza chiamare l'IA.
 
-**Servizio IA** (`AIProvider`): il fornitore del modello linguistico usato per generare le Lezioni. Non c'è un predefinito: lo Studente lo sceglie al primo avvio da un confronto, e può cambiarlo nelle impostazioni.
+**Servizio IA** (`AIProvider`): un fornitore di modelli linguistici (Gemini, Claude, Groq…). Non c'è un predefinito: lo Studente mette la Chiave di uno o più servizi, scelti da un confronto.
 
-**Chiave** (`ApiKey`): la chiave API personale dello Studente per il Servizio IA; resta solo nel suo browser. Può essere di un piano gratuito o a pagamento.
+**Compito** (`Task`): ciò che il sito chiede a un Servizio IA: leggere il materiale, scrivere la Lezione, valutare una risposta, preparare un Foglio volante. Ogni Compito va al Servizio IA più adatto fra quelli con la Chiave; se non risponde, al successivo.
+
+**Chiave** (`ApiKey`): la chiave API personale dello Studente per un Servizio IA; resta solo nel suo browser. Può essere di un piano gratuito o a pagamento.

@@ -16,3 +16,5 @@ export { PROVIDERS, modelsToTry, type AttachmentSupport, type ProviderInfo, type
 export type { EvaluationInput, LessonOutline, SideSheetInput } from './prompts.ts'
 export type { Progress } from './retry.ts'
 export type { Attachment, ProviderId, Usage } from './types.ts'
+export { TASKS, TASK_PREFERENCE, canRead, route, type ProviderAccess, type Task } from './routing.ts'
+export { assignments, createRouter, needsSeparateReading, type Routed, type RoutedProgress, type Router, type RouterOptions } from './router.ts'

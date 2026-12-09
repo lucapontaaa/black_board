@@ -280,3 +280,23 @@ body {
     display: none;
   }
 }
+
+.roles-table {
+  border-collapse: collapse;
+  font-size: 0.95rem;
+}
+
+.roles-table td {
+  padding: 6px 18px 6px 0;
+  border-bottom: 1px solid #ebe8df;
+}
+
+.key-ready {
+  color: #2f8a3a !important;
+  text-decoration: none !important;
+  font-weight: 600;
+}
+
+.provider-table td:last-child {
+  white-space: nowrap;
+}
