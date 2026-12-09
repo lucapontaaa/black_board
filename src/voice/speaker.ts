@@ -27,24 +27,33 @@ export interface Speaker {
 const SAFARI_CANCEL_DELAY_MS = 100
 
 export class WebSpeaker implements Speaker {
-  private readonly synth: SpeechSynthesis
+  /** Assente nei browser senza sintesi vocale: la lezione prosegue senza voce. */
+  private readonly synth: SpeechSynthesis | undefined
   private current: SpeechSynthesisUtterance | null = null
 
-  constructor(synth: SpeechSynthesis = window.speechSynthesis) {
+  constructor(synth: SpeechSynthesis | undefined = globalThis.speechSynthesis) {
     this.synth = synth
+  }
+
+  get available(): boolean {
+    return this.synth !== undefined
   }
 
   /** Voci di sistema; su alcuni browser arrivano in ritardo, vedi `onVoicesChanged`. */
   voices(): SpeechSynthesisVoice[] {
-    return this.synth.getVoices()
+    return this.synth?.getVoices() ?? []
   }
 
   onVoicesChanged(listener: () => void): () => void {
-    this.synth.addEventListener('voiceschanged', listener)
-    return () => this.synth.removeEventListener('voiceschanged', listener)
+    this.synth?.addEventListener('voiceschanged', listener)
+    return () => this.synth?.removeEventListener('voiceschanged', listener)
   }
 
   speak(text: string, options: SpeakOptions, handlers: SpeakHandlers): void {
+    if (!this.synth) {
+      queueMicrotask(() => handlers.onError?.('unsupported'))
+      return
+    }
     const u = new SpeechSynthesisUtterance(text)
     u.lang = options.lang
     u.rate = options.rate ?? 1
@@ -70,6 +79,7 @@ export class WebSpeaker implements Speaker {
 
   cancel(): Promise<void> {
     this.current = null
+    if (!this.synth) return Promise.resolve()
     this.synth.cancel()
     return new Promise((resolve) => setTimeout(resolve, SAFARI_CANCEL_DELAY_MS))
   }

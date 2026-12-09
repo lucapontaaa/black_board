@@ -41,3 +41,18 @@ body {
 .note {
   color: #666;
 }
+
+.home-cta {
+  font: inherit;
+  font-size: 1.05rem;
+  padding: 10px 20px;
+  border-radius: 10px;
+  border: none;
+  background: var(--ink);
+  color: #fff;
+  cursor: pointer;
+}
+
+* {
+  box-sizing: border-box;
+}

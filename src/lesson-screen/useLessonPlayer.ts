@@ -1,0 +1,87 @@
+// Collega Lavagna, Voce e Player al ciclo di vita di React.
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
+import { Board } from '../board/index.ts'
+import type { PlayableLesson } from '../format/index.ts'
+import { Player, type PlayerMode, type PlayerState } from '../player/index.ts'
+import { WebSpeaker, rankVoices, shouldSuggestPremium } from '../voice/index.ts'
+
+export interface LessonPlayer {
+  state: PlayerState | null
+  voices: SpeechSynthesisVoice[]
+  voiceName: string
+  suggestPremium: boolean
+  start(): Promise<void>
+  pause(): void
+  resume(): void
+  next(): void
+  jumpTo(step: number): Promise<void>
+  setMode(mode: PlayerMode): void
+  setVoice(name: string): void
+}
+
+/** @param lang codice della lingua della lezione, per esempio "it-IT" */
+export function useLessonPlayer(svgRef: RefObject<SVGSVGElement | null>, lesson: PlayableLesson, lang: string): LessonPlayer {
+  const speaker = useMemo(() => new WebSpeaker(), [])
+  const playerRef = useRef<Player | null>(null)
+  const [state, setState] = useState<PlayerState | null>(null)
+  const [voices, setVoices] = useState<SpeechSynthesisVoice[]>(() => rankVoices(speaker.voices(), lang))
+  const [voiceName, setVoiceName] = useState(() => voices[0]?.name ?? '')
+
+  // le voci di sistema arrivano in ritardo in alcuni browser
+  useEffect(() => {
+    const refresh = () => {
+      const ranked = rankVoices(speaker.voices(), lang)
+      setVoices(ranked)
+      setVoiceName((current) => (ranked.some((v) => v.name === current) ? current : (ranked[0]?.name ?? '')))
+    }
+    refresh()
+    return speaker.onVoicesChanged(refresh)
+  }, [speaker, lang])
+
+  const selectedVoice = voices.find((v) => v.name === voiceName) ?? null
+  const voiceRef = useRef(selectedVoice)
+  useEffect(() => {
+    voiceRef.current = selectedVoice
+  })
+
+  useEffect(() => {
+    const svg = svgRef.current
+    if (!svg) return
+    const board = new Board(svg)
+    const player = new Player(board, lesson, { speaker, lang, voice: voiceRef.current, onState: setState })
+    playerRef.current = player
+    setState(player.state)
+    return () => {
+      player.dispose()
+      board.clear()
+      playerRef.current = null
+    }
+  }, [svgRef, lesson, lang, speaker])
+
+  useEffect(() => {
+    playerRef.current?.setVoice(lang, selectedVoice)
+  }, [lang, selectedVoice])
+
+  // le scritte vanno misurate con i font giusti (riquadri e sottolineature)
+  const fontsReady = useCallback(() => document.fonts?.ready.then(() => undefined) ?? Promise.resolve(), [])
+
+  return {
+    state,
+    voices,
+    voiceName,
+    suggestPremium: shouldSuggestPremium(speaker.voices(), lang),
+    start: async () => {
+      await fontsReady()
+      playerRef.current?.start()
+    },
+    pause: () => playerRef.current?.pause(),
+    resume: () => playerRef.current?.resume(),
+    next: () => playerRef.current?.next(),
+    jumpTo: async (step) => {
+      await fontsReady()
+      playerRef.current?.jumpTo(step)
+    },
+    setMode: (mode) => playerRef.current?.setMode(mode),
+    setVoice: setVoiceName,
+  }
+}
