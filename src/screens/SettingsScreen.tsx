@@ -1,9 +1,10 @@
-// Impostazioni: confronto dei Servizi IA, Chiave, modello e lingua delle lezioni.
+// Impostazioni: confronto dei Servizi IA con una Chiave per ciascuno, chi fa cosa, lingua delle lezioni.
 import { useState } from 'react'
+import { PROVIDERS, TASKS, assignments, type ProviderId } from '../ai/index.ts'
 import { LESSON_LANGUAGES } from '../settings/languages.ts'
 import { providerRows } from '../settings/providers-table.ts'
-import { isReady, type Settings } from '../settings/settings.ts'
-import type { Strings } from '../strings.ts'
+import { availableProviders, isReady, providerReady, type Settings } from '../settings/settings.ts'
+import { fill, type Strings } from '../strings.ts'
 
 export interface SettingsScreenProps {
   settings: Settings
@@ -15,13 +16,16 @@ export interface SettingsScreenProps {
 export function SettingsScreen({ settings: initial, strings: t, onSave, onBack }: SettingsScreenProps) {
   const [draft, setDraft] = useState<Settings>(initial)
   const rows = providerRows(t)
-  const chosen = rows.find((r) => r.id === draft.provider) ?? null
-  const key = draft.provider ? (draft.apiKeys[draft.provider] ?? '') : ''
-  const model = draft.provider ? (draft.models[draft.provider] ?? '') : ''
+  // servizio di cui si sta modificando la chiave: all'inizio nessuno, oppure il primo già pronto
+  const [editing, setEditing] = useState<ProviderId | null>(() => rows.find((r) => providerReady(initial, r.id))?.id ?? null)
+  const chosen = rows.find((r) => r.id === editing) ?? null
+  const key = editing ? (draft.apiKeys[editing] ?? '') : ''
+  const model = editing ? (draft.models[editing] ?? '') : ''
   const ready = isReady(draft)
+  const roles = assignments(availableProviders(draft))
 
-  const setKey = (value: string) => draft.provider && setDraft({ ...draft, apiKeys: { ...draft.apiKeys, [draft.provider]: value } })
-  const setModel = (value: string) => draft.provider && setDraft({ ...draft, models: { ...draft.models, [draft.provider]: value } })
+  const setKey = (value: string) => editing && setDraft({ ...draft, apiKeys: { ...draft.apiKeys, [editing]: value } })
+  const setModel = (value: string) => editing && setDraft({ ...draft, models: { ...draft.models, [editing]: value } })
 
   return (
     <main className="page settings-page">
@@ -38,29 +42,33 @@ export function SettingsScreen({ settings: initial, strings: t, onSave, onBack }
         <table className="provider-table">
           <thead>
             <tr>
-              <th />
               <th>{t['settings.col.service']}</th>
               <th>{t['settings.col.cost']}</th>
               <th>{t['settings.col.files']}</th>
               <th>{t['settings.col.notes']}</th>
+              <th>{t['settings.col.status']}</th>
             </tr>
           </thead>
           <tbody>
             {rows.map((r) => (
-              <tr key={r.id} className={r.id === draft.provider ? 'chosen' : undefined} onClick={() => setDraft({ ...draft, provider: r.id })}>
-                <td>
-                  <input
-                    type="radio"
-                    name="provider"
-                    aria-label={r.name}
-                    checked={r.id === draft.provider}
-                    onChange={() => setDraft({ ...draft, provider: r.id })}
-                  />
-                </td>
+              <tr key={r.id} className={r.id === editing ? 'chosen' : undefined} onClick={() => setEditing(r.id)}>
                 <td className="provider-name">{r.name}</td>
                 <td>{r.cost}</td>
                 <td>{r.files}</td>
                 <td className="muted">{r.note}</td>
+                <td>
+                  <button
+                    type="button"
+                    className={`link-button inline${providerReady(draft, r.id) ? ' key-ready' : ''}`}
+                    aria-pressed={r.id === editing}
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      setEditing(r.id)
+                    }}
+                  >
+                    {providerReady(draft, r.id) ? t['settings.ready'] : t['settings.add']}
+                  </button>
+                </td>
               </tr>
             ))}
           </tbody>
@@ -69,7 +77,7 @@ export function SettingsScreen({ settings: initial, strings: t, onSave, onBack }
 
       {chosen && (
         <section className="form-grid">
-          <label htmlFor="api-key">{t['settings.key']}</label>
+          <label htmlFor="api-key">{fill(t['settings.editing'], { name: chosen.name })}</label>
           <div>
             <input
               id="api-key"
@@ -93,10 +101,6 @@ export function SettingsScreen({ settings: initial, strings: t, onSave, onBack }
                 </>
               )}
             </p>
-            <label className="checkbox">
-              <input type="checkbox" checked={draft.rememberKey} onChange={(e) => setDraft({ ...draft, rememberKey: e.target.checked })} />
-              {t['settings.remember']}
-            </label>
           </div>
 
           <label htmlFor="model">{t['settings.model']}</label>
@@ -106,6 +110,31 @@ export function SettingsScreen({ settings: initial, strings: t, onSave, onBack }
           </div>
         </section>
       )}
+
+      <section>
+        <label className="checkbox">
+          <input type="checkbox" checked={draft.rememberKey} onChange={(e) => setDraft({ ...draft, rememberKey: e.target.checked })} />
+          {t['settings.remember']}
+        </label>
+      </section>
+
+      <section>
+        <h2>{t['settings.roles']}</h2>
+        <table className="roles-table">
+          <tbody>
+            {TASKS.map((task) => {
+              const who = roles[task]
+              return (
+                <tr key={task}>
+                  <td>{t[`task.${task}`]}</td>
+                  <td className={who ? 'provider-name' : 'muted'}>{who ? PROVIDERS[who].name : t['settings.nobody']}</td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+        <p className="field-note">{t['settings.rolesNote']}</p>
+      </section>
 
       <section className="form-grid">
         <label htmlFor="lesson-language">{t['settings.language']}</label>

@@ -1,6 +1,6 @@
 // Domanda iniziale: testo, Allegato facoltativo e lingua della lezione.
 import { useState } from 'react'
-import { ACCEPTED_TYPES, PROVIDERS, type ProviderId } from '../ai/index.ts'
+import { ACCEPTED_TYPES, PROVIDERS, assignments, canRead, type ProviderAccess } from '../ai/index.ts'
 import { LESSON_LANGUAGES } from '../settings/languages.ts'
 import type { Strings } from '../strings.ts'
 
@@ -10,7 +10,8 @@ export type { QuestionInput }
 
 export interface QuestionScreenProps {
   strings: Strings
-  provider: ProviderId
+  /** Servizi con la chiave: decidono quali Allegati si possono leggere. */
+  available: readonly ProviderAccess[]
   initial: QuestionInput
   /** Messaggio di un errore precedente (Allegato non valido, ecc.). */
   error?: string | null
@@ -19,11 +20,13 @@ export interface QuestionScreenProps {
   onBack: () => void
 }
 
-export function QuestionScreen({ strings: t, provider, initial, error, onSubmit, onOpenSettings, onBack }: QuestionScreenProps) {
+export function QuestionScreen({ strings: t, available, initial, error, onSubmit, onOpenSettings, onBack }: QuestionScreenProps) {
   const [input, setInput] = useState<QuestionInput>(initial)
-  const info = PROVIDERS[provider]
-  const pdfNotRead = input.file?.type === 'application/pdf' && info.attachments !== 'pdf-and-images'
-  const accept = info.attachments === 'pdf-and-images' ? ACCEPTED_TYPES.join(',') : 'image/*'
+  const readsPdf = available.some((a) => canRead(a.provider, 'application/pdf'))
+  const pdfNotRead = input.file?.type === 'application/pdf' && !readsPdf
+  const accept = readsPdf ? ACCEPTED_TYPES.join(',') : 'image/*'
+  const roles = assignments(available)
+  const services = [...new Set([roles.lesson, roles.material].filter((p) => p !== null))].map((p) => PROVIDERS[p].name).join(' + ')
 
   return (
     <main className="page question-page">
@@ -82,7 +85,7 @@ export function QuestionScreen({ strings: t, provider, initial, error, onSubmit,
 
           <span className="label">{t['question.service']}</span>
           <p className="field-note">
-            {info.name} ·{' '}
+            {services} ·{' '}
             <button type="button" className="link-button inline" onClick={onOpenSettings}>
               {t.settings}
             </button>

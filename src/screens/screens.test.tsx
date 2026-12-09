@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import App from '../App.tsx'
-import { DEFAULT_SETTINGS, currentKey, isReady, loadSettings, saveSettings, type Settings } from '../settings/settings.ts'
+import { DEFAULT_SETTINGS, availableProviders, isReady, loadSettings, saveSettings, type Settings } from '../settings/settings.ts'
 import { costOf, providerRows } from '../settings/providers-table.ts'
 import { languageByCode } from '../settings/languages.ts'
 import { STRINGS, fill } from '../strings.ts'
@@ -25,14 +25,14 @@ function memoryStorage() {
 
 const withGemini = (fields: Partial<Settings> = {}): Settings => ({
   ...DEFAULT_SETTINGS,
-  provider: 'gemini',
   apiKeys: { gemini: 'k-test' },
   ...fields,
 })
 
 describe('impostazioni salvate', () => {
   it('senza nulla salvato non c’è un servizio predefinito', () => {
-    expect(loadSettings(memoryStorage()).provider).toBeNull()
+    expect(loadSettings(memoryStorage()).apiKeys).toEqual({})
+    expect(isReady(loadSettings(memoryStorage()))).toBe(false)
   })
 
   it('salva e rilegge servizio, modelli, chiavi e lingua', () => {
@@ -47,25 +47,32 @@ describe('impostazioni salvate', () => {
     saveSettings(withGemini({ rememberKey: false }), storage)
     expect([...storage.raw.values()].join()).not.toContain('k-test')
     expect(loadSettings(storage).apiKeys).toEqual({})
-    expect(loadSettings(storage).provider).toBe('gemini')
+    expect(loadSettings(storage).lessonLanguage).toBe('it-IT')
   })
 
   it('ignora dati rovinati o servizi sconosciuti', () => {
     const storage = memoryStorage()
     storage.setItem('black_board.settings.v1', '{"provider":"chatgpt","apiKeys":{"chatgpt":"x","groq":3}}')
-    expect(loadSettings(storage)).toMatchObject({ provider: null, apiKeys: {} })
+    expect(loadSettings(storage)).toMatchObject({ apiKeys: {} })
     storage.setItem('black_board.settings.v1', 'non json')
     expect(loadSettings(storage)).toEqual(DEFAULT_SETTINGS)
   })
 
-  it('è pronto solo con servizio, chiave e, se serve, modello', () => {
+  it('è pronto con almeno un servizio con chiave e, se serve, modello', () => {
     expect(isReady(DEFAULT_SETTINGS)).toBe(false)
     expect(isReady(withGemini())).toBe(true)
     expect(isReady(withGemini({ apiKeys: { gemini: '  ' } }))).toBe(false)
-    const openrouter = withGemini({ provider: 'openrouter', apiKeys: { openrouter: 'k' } })
+    const openrouter = withGemini({ apiKeys: { openrouter: 'k' } })
     expect(isReady(openrouter)).toBe(false)
     expect(isReady({ ...openrouter, models: { openrouter: 'm:free' } })).toBe(true)
-    expect(currentKey(openrouter)).toBe('k')
+  })
+
+  it('elenca i servizi utilizzabili con chiave e modello', () => {
+    const s = withGemini({ apiKeys: { gemini: ' g ', claude: 'c', groq: '' }, models: { claude: 'claude-sonnet-5-5' } })
+    expect(availableProviders(s)).toEqual([
+      { provider: 'gemini', apiKey: 'g', model: undefined },
+      { provider: 'claude', apiKey: 'c', model: 'claude-sonnet-5-5' },
+    ])
   })
 })
 
@@ -79,18 +86,27 @@ describe('confronto dei servizi', () => {
     expect(rows.find((r) => r.id === 'openrouter')?.needsModel).toBe(true)
   })
 
-  it('la prima volta nessun servizio è scelto e non si può continuare', () => {
+  it('la prima volta nessuna chiave, nessuno fa nulla e non si può continuare', () => {
     const html = renderToStaticMarkup(<SettingsScreen settings={DEFAULT_SETTINGS} strings={t} onSave={() => undefined} />)
-    expect(html).not.toContain('checked')
     expect(html).toMatch(/<button[^>]*disabled[^>]*>Salva e continua/)
     expect(html).not.toContain('api-key')
+    expect(html.split(t['settings.nobody']).length - 1).toBe(4)
   })
 
-  it('con un servizio scelto mostra la chiave come password e il link per crearla', () => {
+  it('con una chiave mostra il campo password, il link per crearla e chi fa cosa', () => {
     const html = renderToStaticMarkup(<SettingsScreen settings={withGemini()} strings={t} onSave={() => undefined} />)
     expect(html).toContain('type="password"')
     expect(html).toContain('https://aistudio.google.com/apikey')
     expect(html).not.toMatch(/<button[^>]*disabled[^>]*>Salva e continua/)
+    expect(html).not.toContain(t['settings.nobody'])
+  })
+
+  it('con Gemini e Claude: Gemini legge, Claude scrive e valuta', () => {
+    const html = renderToStaticMarkup(
+      <SettingsScreen settings={withGemini({ apiKeys: { gemini: 'g', claude: 'c' } })} strings={t} onSave={() => undefined} />,
+    )
+    expect(html).toMatch(/Legge PDF e foto<\/td><td class="provider-name">Google Gemini/)
+    expect(html).toMatch(/Scrive e spiega la lezione alla lavagna<\/td><td class="provider-name">Claude/)
   })
 })
 
@@ -105,7 +121,7 @@ describe('domanda', () => {
     renderToStaticMarkup(
       <QuestionScreen
         strings={t}
-        provider={provider}
+        available={[{ provider, apiKey: 'k' }]}
         initial={{ question: 'q', file, languageCode: 'it-IT' }}
         onSubmit={() => undefined}
         onOpenSettings={() => undefined}
@@ -128,10 +144,17 @@ describe('domanda', () => {
 
 describe('attesa', () => {
   it('racconta cosa sta succedendo', () => {
+    const at = (step: Parameters<typeof progressText>[0] extends infer R ? (R extends { step: infer S } ? S : never) : never) =>
+      progressText({ task: 'lesson', provider: 'gemini', step }, t)
     expect(progressText(null, t)).toBe(t['generating.tip'])
-    expect(progressText({ kind: 'trying', model: 'gemini-4-hydrogen' }, t)).toContain('gemini-4-hydrogen')
-    expect(progressText({ kind: 'waiting', model: 'm', seconds: 3, reason: '' }, t)).toBe('m è occupato: riprovo tra 3 s')
-    expect(progressText({ kind: 'switching', from: 'a', to: 'b', reason: '' }, t)).toBe('a non è disponibile: passo a b')
+    expect(progressText({ task: 'material', provider: 'gemini', step: null }, t)).toBe('Google Gemini legge il materiale')
+    expect(progressText({ task: 'lesson', provider: 'claude', step: null }, t)).toContain('scrive la lezione')
+    expect(at({ kind: 'trying', model: 'gemini-4-hydrogen' })).toBe('Google Gemini scrive la lezione (gemini-4-hydrogen)')
+    expect(progressText({ task: 'material', provider: 'gemini', step: { kind: 'trying', model: 'm' } }, t)).toBe(
+      'Google Gemini legge il materiale (m)',
+    )
+    expect(at({ kind: 'waiting', model: 'm', seconds: 3, reason: '' })).toBe('m è occupato: riprovo tra 3 s')
+    expect(at({ kind: 'switching', from: 'a', to: 'b', reason: '' })).toBe('a non è disponibile: passo a b')
   })
 
   it('la barra sale e non arriva mai al 100 %', () => {

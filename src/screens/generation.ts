@@ -1,12 +1,17 @@
 // Testi dell'attesa mentre il Tutor prepara la lezione.
-import type { Progress } from '../ai/index.ts'
+import { PROVIDERS, type RoutedProgress } from '../ai/index.ts'
 import { fill, type Strings } from '../strings.ts'
 
-export function progressText(progress: Progress | null, t: Strings): string {
-  if (!progress) return t['generating.tip']
+export function progressText(routed: RoutedProgress | null, t: Strings): string {
+  if (!routed) return t['generating.tip']
+  const progress = routed.step
+  const stage = fill(routed.task === 'material' ? t['generating.material'] : t['generating.lesson'], {
+    provider: PROVIDERS[routed.provider].name,
+  })
+  if (!progress) return stage
   switch (progress.kind) {
     case 'trying':
-      return fill(t['generating.trying'], { model: progress.model })
+      return `${stage} (${progress.model})`
     case 'waiting':
       return fill(t['generating.waiting'], { model: progress.model, seconds: progress.seconds })
     case 'switching':

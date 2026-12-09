@@ -1,13 +1,13 @@
 // Attesa della generazione: cosa sta facendo il Tutor, tempo trascorso, annulla.
 import { useEffect, useState } from 'react'
-import type { Progress } from '../ai/index.ts'
+import type { RoutedProgress } from '../ai/index.ts'
 import { fill, type Strings } from '../strings.ts'
 import { estimatedFraction, progressText } from './generation.ts'
 
 export interface GeneratingScreenProps {
   strings: Strings
   question: string
-  progress: Progress | null
+  progress: RoutedProgress | null
   startedAt: number
   onCancel: () => void
 }

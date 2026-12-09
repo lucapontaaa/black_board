@@ -1,10 +1,10 @@
 // Impostazioni dello Studente, salvate nel browser (localStorage).
 // La Chiave si salva solo se lo Studente lascia attivo "ricorda la chiave"; altrimenti vive in memoria.
-import { PROVIDERS, type ProviderId } from '../ai/index.ts'
+import { PROVIDERS, type ProviderAccess, type ProviderId } from '../ai/index.ts'
 
+// Nessun servizio predefinito: lo Studente mette le chiavi dei servizi che vuole,
+// e per ogni compito si usa il più adatto fra questi (vedi ai/routing.ts).
 export interface Settings {
-  /** Nessun servizio predefinito: null finché lo Studente non ne sceglie uno. */
-  provider: ProviderId | null
   /** Modello scelto per servizio ("" = quelli predefiniti). */
   models: Partial<Record<ProviderId, string>>
   /** Chiavi per servizio, così si può cambiare servizio senza reinserirle. */
@@ -17,7 +17,6 @@ export interface Settings {
 }
 
 export const DEFAULT_SETTINGS: Settings = {
-  provider: null,
   models: {},
   apiKeys: {},
   rememberKey: true,
@@ -49,7 +48,6 @@ export function loadSettings(storage: KeyValueStorage | null = browserStorage())
   try {
     const data = JSON.parse(raw) as Record<string, unknown>
     return {
-      provider: isProvider(data.provider) ? data.provider : null,
       models: stringRecord(data.models),
       apiKeys: stringRecord(data.apiKeys),
       rememberKey: data.rememberKey !== false,
@@ -71,13 +69,20 @@ export function saveSettings(settings: Settings, storage: KeyValueStorage | null
   }
 }
 
-export function currentKey(settings: Settings): string {
-  return settings.provider ? (settings.apiKeys[settings.provider] ?? '') : ''
+/** Il servizio si può usare: chiave presente e, se il servizio lo richiede, modello indicato. */
+export function providerReady(settings: Settings, id: ProviderId): boolean {
+  const needsModel = PROVIDERS[id].models.length === 0
+  return (settings.apiKeys[id] ?? '').trim() !== '' && (!needsModel || (settings.models[id] ?? '').trim() !== '')
 }
 
-/** Pronto per generare: servizio scelto, chiave presente e, se il servizio lo richiede, modello indicato. */
+/** I servizi utilizzabili, da passare allo smistamento dei compiti. */
+export function availableProviders(settings: Settings): ProviderAccess[] {
+  return (Object.keys(PROVIDERS) as ProviderId[])
+    .filter((id) => providerReady(settings, id))
+    .map((id) => ({ provider: id, apiKey: (settings.apiKeys[id] ?? '').trim(), model: settings.models[id]?.trim() || undefined }))
+}
+
+/** Pronto per generare: almeno un servizio utilizzabile. */
 export function isReady(settings: Settings): boolean {
-  if (!settings.provider) return false
-  const needsModel = PROVIDERS[settings.provider].models.length === 0
-  return currentKey(settings).trim() !== '' && (!needsModel || (settings.models[settings.provider] ?? '').trim() !== '')
+  return availableProviders(settings).length > 0
 }
