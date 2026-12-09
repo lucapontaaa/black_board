@@ -1,0 +1,77 @@
+import { IDBFactory } from 'fake-indexeddb'
+import { describe, expect, it } from 'vitest'
+import { SAMPLE_LESSON } from '../format/index.ts'
+import { attachmentBytes, exportLesson, fileName, importLesson, LessonFileError } from './file.ts'
+import type { LessonRecord } from './record.ts'
+import { IndexedDbStore, MemoryStore } from './store.ts'
+
+const record = (fields: Partial<LessonRecord> = {}): LessonRecord => ({
+  id: 'a',
+  savedAt: 1000,
+  language: 'it-IT',
+  question: 'Come funziona il potenziale d’azione?',
+  lesson: structuredClone(SAMPLE_LESSON),
+  provider: 'claude',
+  model: 'claude-opus-5-5',
+  attachment: { mimeType: 'application/pdf', name: 'slide.pdf', data: 'UERGLTEuNA==' },
+  ...fields,
+})
+
+describe('file di lezione', () => {
+  it('esportata e reimportata, la lezione è identica', () => {
+    const original = record()
+    const back = importLesson(exportLesson(original, true), 5000)
+    expect(back).toEqual({ ...original, id: back.id, savedAt: 5000 })
+    expect(back.id).not.toBe(original.id)
+  })
+
+  it('l’allegato si include solo se richiesto', () => {
+    const file = JSON.parse(exportLesson(record(), false)) as Record<string, unknown>
+    expect(file.attachment).toBeUndefined()
+    expect(file).toMatchObject({ kind: 'black_board.lesson', version: 1, title: SAMPLE_LESSON.title, model: 'claude-opus-5-5' })
+    expect(importLesson(exportLesson(record(), false)).attachment).toBeNull()
+  })
+
+  it('rifiuta file che non sono lezioni, con un messaggio chiaro', () => {
+    expect(() => importLesson('ciao')).toThrow(LessonFileError)
+    expect(() => importLesson('{"kind":"altro"}')).toThrow(/non è un file di lezione/)
+    expect(() => importLesson(JSON.stringify({ kind: 'black_board.lesson', version: 99 }))).toThrow(/versione più nuova/)
+    expect(() => importLesson(JSON.stringify({ kind: 'black_board.lesson', version: 1, title: 'x', steps: [] }))).toThrow(
+      /non è valida/,
+    )
+  })
+
+  it('nome del file leggibile e senza caratteri strani', () => {
+    expect(fileName("Il potenziale d'azione: perché?")).toBe('il-potenziale-d-azione-perche.blackboard.json')
+    expect(fileName('???')).toBe('lezione.blackboard.json')
+  })
+
+  it('calcola la dimensione dell’allegato dal base64', () => {
+    expect(attachmentBytes(record())).toBe(7) // "PDF-1.4"
+    expect(attachmentBytes(record({ attachment: null }))).toBe(0)
+  })
+})
+
+describe.each([
+  ['IndexedDB', () => new IndexedDbStore(new IDBFactory())],
+  ['memoria', () => new MemoryStore()],
+])('archivio (%s)', (_, make) => {
+  it('salva, elenca dalla più recente, rilegge ed elimina', async () => {
+    const store = make()
+    await store.put(record({ id: 'vecchia', savedAt: 1 }))
+    await store.put(record({ id: 'nuova', savedAt: 2 }))
+    expect((await store.list()).map((r) => r.id)).toEqual(['nuova', 'vecchia'])
+    expect(await store.get('vecchia')).toEqual(record({ id: 'vecchia', savedAt: 1 }))
+    await store.remove('vecchia')
+    expect((await store.list()).map((r) => r.id)).toEqual(['nuova'])
+    expect(await store.get('vecchia')).toBeUndefined()
+  })
+
+  it('salvare di nuovo con lo stesso id aggiorna', async () => {
+    const store = make()
+    await store.put(record())
+    await store.put(record({ question: 'cambiata' }))
+    expect(await store.list()).toHaveLength(1)
+    expect((await store.get('a'))?.question).toBe('cambiata')
+  })
+})

@@ -300,3 +300,63 @@ body {
 .provider-table td:last-child {
   white-space: nowrap;
 }
+
+/* --- le mie lezioni ---------------------------------------------------------------- */
+.form-ok {
+  background: #e6f4e7;
+  border-radius: 8px;
+  padding: 10px 14px;
+}
+
+.archive-list {
+  list-style: none;
+  padding: 0;
+  margin: 18px 0 0;
+  display: grid;
+  gap: 12px;
+}
+
+.archive-item {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 18px;
+  justify-content: space-between;
+  align-items: center;
+  background: #fff;
+  border: 1px solid #e1ded4;
+  border-radius: 12px;
+  padding: 14px 16px;
+}
+
+.archive-main {
+  flex: 1 1 320px;
+  min-width: 0;
+}
+
+.link-button.archive-title {
+  font-family: var(--font-marker);
+  font-size: 1.25rem;
+  color: var(--ink);
+  padding: 0;
+}
+
+.archive-title:focus-visible {
+  outline: 2px solid #2a3fa8;
+}
+
+.archive-question {
+  margin: 4px 0;
+  font-family: var(--font-hand);
+  font-size: 1.05rem;
+}
+
+.archive-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.page button.danger {
+  color: #a1360f;
+}

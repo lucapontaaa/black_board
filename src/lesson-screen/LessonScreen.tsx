@@ -26,6 +26,8 @@ export interface LessonScreenProps {
   /** Metodo socratico attivo all'apertura. */
   socratic?: boolean
   onSocraticChange?: (on: boolean) => void
+  /** Avviso da mostrare sotto la lavagna (per esempio: lezione non salvata). */
+  notice?: string
   /** Valuta una risposta socratica con il Servizio IA; senza, lo Studente si corregge da sé. */
   evaluate?: (stepIndex: number, answer: string, attempt: 1 | 2) => Promise<Evaluation>
 }
@@ -239,6 +241,7 @@ export function LessonScreen(props: LessonScreenProps) {
             {state && state.step >= 0 && ` · ${state.step + 1}/${lesson.steps.length}`}
             <span className="shortcuts"> · {t.shortcuts}</span>
           </p>
+          {props.notice && <p className="premium-hint warning">{props.notice}</p>}
           {p.suggestPremium && <p className="premium-hint">{t.premiumHint}</p>}
         </div>
       </main>
