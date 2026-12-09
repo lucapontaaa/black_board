@@ -31,6 +31,6 @@ _Da evitare_: modalità video, autoplay
 
 **Lezione di classe**: una Lezione esportata come file e aggiunta alla repo, consultabile da tutti senza chiamare l'IA.
 
-**Servizio IA**: il fornitore del modello linguistico usato per generare le Lezioni; ce n'è uno predefinito, sostituibile nelle impostazioni.
+**Servizio IA**: il fornitore del modello linguistico usato per generare le Lezioni. Non c'è un predefinito: lo Studente lo sceglie al primo avvio da un confronto, e può cambiarlo nelle impostazioni.
 
-**Chiave**: la chiave API personale dello Studente per il Servizio IA; resta solo nel suo browser.
+**Chiave**: la chiave API personale dello Studente per il Servizio IA; resta solo nel suo browser. Può essere di un piano gratuito o a pagamento.
