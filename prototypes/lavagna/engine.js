@@ -61,6 +61,10 @@ export class Board {
         .flatMap(d => this.#strokes(d));
     } else if (op.type === 'ellipse') {
       parts = this.#strokes(gen.ellipse(op.cx, op.cy, op.w, op.h, this.#opts(op)));
+    } else if (op.type === 'rect') {
+      parts = this.#strokes(gen.rectangle(op.x, op.y, op.w, op.h, this.#opts(op)));
+    } else if (op.type === 'curve') {
+      parts = this.#strokes(gen.curve(op.points, this.#opts(op)));
     } else if (op.type === 'path') {
       parts = this.#strokes(gen.path(op.d, this.#opts(op)));
     }

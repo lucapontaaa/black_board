@@ -1,0 +1,115 @@
+<!doctype html>
+<!-- PROTOTIPO usa-e-getta — "Qual è il formato di una lezione?"
+     Domanda → servizio IA vero (chiave dello studente, solo in memoria) → JSON nello schema → lavagna "quaderno a passi". -->
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prototipo formato lezione</title>
+<link href="https://fonts.googleapis.com/css2?family=Architects+Daughter&family=Permanent+Marker&display=swap" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.45 -apple-system, system-ui, sans-serif; color: #1d1d1d; background: #e4e4df; height: 100vh; display: grid; grid-template-columns: 340px 1fr; overflow: hidden; }
+  aside { background: #fff; border-right: 1px solid #d9d9d4; padding: 14px; overflow: auto; }
+  aside h1 { font-size: 16px; margin: 0 0 10px; }
+  label { display: block; margin: 10px 0 4px; font-weight: 600; font-size: 12px; color: #555; }
+  input, select, textarea, button { font: inherit; width: 100%; padding: 7px 9px; border: 1px solid #d9d9d4; border-radius: 8px; background: #fff; }
+  textarea { height: 90px; resize: vertical; }
+  button { cursor: pointer; } button.primary { background: #1d1d1d; color: #fff; border-color: #1d1d1d; margin-top: 12px; }
+  .row { display: flex; gap: 6px; } .row > * { flex: 1; }
+  .note { font-size: 12px; color: #777; }
+  #status { margin-top: 10px; font-size: 13px; white-space: pre-wrap; }
+  #warn { color: #a15c00; font-size: 12px; white-space: pre-wrap; }
+  details { margin-top: 10px; } pre { font-size: 11px; max-height: 300px; overflow: auto; background: #f6f6f3; padding: 8px; border-radius: 8px; }
+  .lesson { display: grid; grid-template-columns: 230px 1fr; min-height: 0; }
+  nav { background: #fbfbf9; border-right: 1px solid #d9d9d4; padding: 12px; overflow: auto; }
+  nav h2 { font-size: 15px; margin: 0 0 8px; }
+  nav ol { list-style: none; padding: 0; margin: 0; } nav li { padding: 7px 9px; border-radius: 8px; cursor: pointer; }
+  nav li:hover { background: #f0f0ea; } nav li.cur { background: #fff4c2; font-weight: 600; } nav li.done { color: #777; }
+  main { display: grid; grid-template-rows: auto 1fr auto; min-height: 0; }
+  .bar { display: flex; gap: 6px; padding: 8px; background: #fff; border-bottom: 1px solid #d9d9d4; } .bar button, .bar select { width: auto; }
+  svg.board { background: radial-gradient(ellipse at 40% 30%, #f6f6f3, #efefec 70%, #e2e2de); width: 100%; height: 100%; display: block; }
+  svg .hand { font-family: 'Architects Daughter', cursive; } svg .marker { font-family: 'Permanent Marker', cursive; }
+  .below { background: #fff; border-top: 1px solid #d9d9d4; padding: 10px 14px; font-size: 17px; min-height: 90px; }
+  .spoken { color: #1d1d1d; } .unspoken { color: #a3a39c; } .now { background: #ffe27a; border-radius: 3px; }
+  #state { font: 11px ui-monospace, monospace; color: #2a7; margin-top: 6px; }
+</style>
+</head>
+<body>
+<aside>
+  <h1>Prototipo: formato della lezione</h1>
+  <label>Servizio IA</label><select id="preset"></select>
+  <div class="note" id="pnote"></div>
+  <label>Chiave (resta solo in questa pagina)</label><input id="key" type="password" autocomplete="off" placeholder="incolla la tua chiave">
+  <label>Modello</label><input id="model">
+  <label>Lingua</label><select id="lingua"><option>italiano</option><option>inglese</option></select>
+  <label>Domanda</label><textarea id="q">Come funziona il potenziale d'azione di un neurone?</textarea>
+  <label>Materiale (facoltativo: PDF o immagine)</label><input id="file" type="file" accept="application/pdf,image/*">
+  <button class="primary" id="gen">Genera lezione</button>
+  <button id="demo">Carica la lezione d'esempio (senza IA)</button>
+  <div id="status"></div><div id="warn"></div>
+  <details><summary>JSON ricevuto</summary><pre id="raw"></pre></details>
+</aside>
+<div class="lesson">
+  <nav><h2 id="ltitle">—</h2><ol id="plan"></ol></nav>
+  <main>
+    <div class="bar">
+      <button id="play">▶ Inizia</button><button id="pause">⏸</button><button id="resume">⏵</button><button id="next">Avanti →</button>
+      <select id="mode"><option value="continua">Continua</option><option value="interattiva">Interattiva</option></select>
+    </div>
+    <svg class="board" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid meet"></svg>
+    <div class="below"><div id="sub">Genera una lezione o carica l'esempio.</div><div id="state"></div></div>
+  </main>
+</div>
+<script type="module">
+import { Board, Player } from '../lavagna/engine.js';
+import { toBoardLesson } from './schema.js';
+import { PRESETS, generateLesson } from './providers.js';
+import { sample } from './sample.js';
+
+const $ = id => document.getElementById(id);
+$('preset').innerHTML = Object.entries(PRESETS).map(([k, p]) => `<option value="${k}">${p.label}</option>`).join('');
+const onPreset = () => { const p = PRESETS[$('preset').value]; $('model').value = p.model;
+  $('model').placeholder = p.model ? '' : 'nome del modello (vedi il sito del servizio)'; $('pnote').textContent = `Allegati: ${p.files}`; };
+$('preset').onchange = onPreset; onPreset();
+
+const board = new Board(document.querySelector('svg.board'));
+let player = null;
+const karaoke = (say, ci) => { const e = say.indexOf(' ', ci) < 0 ? say.length : say.indexOf(' ', ci);
+  return `<span class="spoken">${say.slice(0, ci)}</span><span class="now">${say.slice(ci, e)}</span><span class="unspoken">${say.slice(e)}</span>`; };
+
+function load(json, meta = '') {
+  const { lesson, warnings } = toBoardLesson(json);
+  $('raw').textContent = JSON.stringify(json, null, 2);
+  $('warn').textContent = warnings.length ? `Avvisi (${warnings.length}):\n• ` + warnings.join('\n• ') : '';
+  $('ltitle').textContent = lesson.title;
+  speechSynthesis.cancel(); board.clear();
+  player = new Player(board, lesson, s => {
+    const step = lesson.steps[s.step];
+    $('plan').innerHTML = lesson.steps.map((st, i) => `<li data-i="${i}" class="${i === s.step ? 'cur' : s.doneSteps.has(i) ? 'done' : ''}">${s.doneSteps.has(i) ? '✓' : i === s.step ? '▶' : '○'} ${st.title}</li>`).join('');
+    if (step) $('sub').innerHTML = karaoke(step.say, s.charIndex);
+    $('state').textContent = `passo ${s.step + 1}/${lesson.steps.length} · ${s.status} · parola: ${s.word || '—'} · sync: ${s.sync}`;
+  });
+  player.set({ mode: $('mode').value });
+  $('status').textContent = meta + `\n${lesson.steps.length} passi, ${lesson.steps.reduce((n, s) => n + s.ops.length, 0)} disegni. Premi ▶ Inizia.`;
+}
+$('plan').onclick = e => { const li = e.target.closest('li'); if (li && player) player.jumpTo(+li.dataset.i); };
+$('play').onclick = () => player?.start(); $('pause').onclick = () => player?.pause();
+$('resume').onclick = () => player?.resume(); $('next').onclick = () => player?.next();
+$('mode').onchange = () => player?.set({ mode: $('mode').value });
+$('demo').onclick = () => load(sample, 'Lezione d\'esempio scritta a mano nel formato dello schema.');
+
+$('gen').onclick = async () => {
+  if (!$('key').value) return $('status').textContent = 'Serve una chiave.';
+  if (!$('model').value) return $('status').textContent = 'Serve il nome del modello.';
+  $('gen').disabled = true; $('status').textContent = 'Il tutor prepara la lezione…'; $('warn').textContent = '';
+  try {
+    const r = await generateLesson({ preset: $('preset').value, key: $('key').value, model: $('model').value,
+      question: $('q').value, file: $('file').files[0], lingua: $('lingua').value });
+    load(r.json, `Generata in ${r.seconds} s · token: ${r.usage}`);
+  } catch (e) { $('status').textContent = 'Errore: ' + e.message; }
+  finally { $('gen').disabled = false; }
+};
+</script>
+</body>
+</html>
