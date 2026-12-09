@@ -20,6 +20,8 @@ export interface LessonFile {
   attachment?: { mimeType: string; name?: string; data: string }
   /** Campo facoltativo: i file senza Ripasso restano validi. */
   review?: Review
+  /** Quando è stato esportato (ms dal 1970): ordina il Catalogo. Facoltativo. */
+  exportedAt?: number
 }
 
 export class LessonFileError extends Error {
@@ -27,7 +29,7 @@ export class LessonFileError extends Error {
 }
 
 /** Il file è pensato per essere letto anche da una persona: JSON indentato. */
-export function exportLesson(record: LessonRecord, includeAttachment: boolean): string {
+export function exportLesson(record: LessonRecord, includeAttachment: boolean, now = Date.now()): string {
   const file: LessonFile = {
     kind: FILE_KIND,
     version: FORMAT_VERSION,
@@ -37,6 +39,7 @@ export function exportLesson(record: LessonRecord, includeAttachment: boolean): 
     provider: record.provider,
     model: record.model,
     steps: record.lesson.steps,
+    exportedAt: now,
   }
   if (record.review) file.review = record.review
   if (includeAttachment && record.attachment) {
