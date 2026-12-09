@@ -17,8 +17,8 @@ const op = {
   type: 'object', additionalProperties: false,
   required: ['tipo', 'at', 'id', 'testo', 'dimensione', 'x', 'y', 'x2', 'y2', 'w', 'h', 'colore', 'riempimento', 'bersaglio', 'punti'],
   properties: {
-    tipo: { type: 'string', enum: ['testo', 'riquadro', 'sottolinea', 'freccia', 'ellisse', 'rettangolo', 'curva', 'forma'],
-      description: 'testo: scritta in stampatello. riquadro/sottolinea: evidenzia un testo già scritto (bersaglio = suo id). freccia: da (x,y) a (x2,y2). ellisse: centro (x,y), larghezza w, altezza h. rettangolo: angolo (x,y), w, h. curva: linea morbida aperta tra i punti (grafici, percorsi). forma: contorno chiuso tra i punti (organi, strutture).' },
+    tipo: { type: 'string', enum: ['testo', 'etichetta', 'riquadro', 'sottolinea', 'freccia', 'graffa', 'assi', 'ellisse', 'rettangolo', 'curva', 'forma'],
+      description: 'testo: scritta in stampatello in (x,y). etichetta: scritta in (x,y) + freccia automatica che punta al punto (x2,y2) del disegno: usala per nominare le parti. riquadro/sottolinea: evidenzia un testo già scritto (bersaglio = suo id). freccia: da (x,y) a (x2,y2). graffa: graffa verticale da (x,y) a (x,y2) che raggruppa le righe alla sua sinistra; "testo" va scritto alla destra della punta. assi: assi cartesiani con origine in basso a sinistra (x,y), lunghezza w verso destra e h verso l\'alto; "testo" = "NOME ASSE X|NOME ASSE Y". ellisse: centro (x,y), larghezza w, altezza h. rettangolo: angolo (x,y), w, h. curva: linea morbida aperta tra i punti (segnali, percorsi). forma: contorno chiuso tra i punti (organi, cellule, strutture).' },
     at: { type: 'string', description: 'Una parola copiata ESATTAMENTE dal campo "parlato" di questo passo: il disegno parte quando il tutor la pronuncia.' },
     id: { type: 'string', description: 'Nome breve se un riquadro/sottolinea lo richiamerà, altrimenti "".' },
     testo: { type: 'string', description: 'Solo per tipo testo: in MAIUSCOLO, breve (max ~28 caratteri). Altrimenti "".' },
@@ -36,13 +36,13 @@ export const LESSON_SCHEMA = {
   type: 'object', additionalProperties: false, required: ['titolo', 'passi'],
   properties: {
     titolo: { type: 'string' },
-    passi: { type: 'array', minItems: 3, maxItems: 10, items: {
+    passi: { type: 'array', minItems: 5, maxItems: 9, items: {
       type: 'object', additionalProperties: false, required: ['titolo', 'parlato', 'domanda', 'disegni'],
       properties: {
         titolo: { type: 'string', description: 'Titolo breve del passo per il piano della lezione.' },
         parlato: { type: 'string', description: 'Cosa dice il tutor in questo passo: 1-3 frasi, al massimo ~50 parole, linguaggio parlato.' },
         domanda: { type: 'boolean', description: 'true se il passo termina con una domanda allo studente e il tutor deve aspettare la risposta.' },
-        disegni: { type: 'array', items: op },
+        disegni: { type: 'array', minItems: 3, maxItems: 9, items: op },
       },
     } },
   },
@@ -60,14 +60,39 @@ LAVAGNA
 - La lavagna NON si cancella tra un passo e l'altro: alla fine deve risultare un unico schema ordinato, come gli appunti di un buon professore. Pianifica gli spazi prima: titolo in alto a sinistra, figura principale al centro, etichette ai lati, niente sovrapposizioni.
 - Larghezza di una scritta ≈ numero di caratteri × 0.22 unità (medio), × 0.27 (grande), × 0.3 (titolo).
 
-STILE (pennarello su lavagna bianca)
-- Scritte brevi in MAIUSCOLO. Titolo con dimensione "titolo" e poi un "riquadro" rosso attorno.
-- Termini chiave in blu; sinonimi o note in rosso; frecce nere o del colore dell'etichetta, che puntano dalla scritta alla parte indicata.
-- Strutture anatomiche o schemi: "forma" con punti che seguono il contorno reale in modo fedele e semplice, con un "riempimento" tenue. Grafici: assi con "freccia", segnale con "curva" (10-40 punti).
+STILE (pennarello su lavagna bianca, come gli schemi di un video-corso di anatomia)
+- La lavagna deve essere RICCA: alla fine almeno 22 disegni in tutto, da 3 a 7 per passo. Una lavagna con solo scritte in colonna è un errore.
+- Al centro c'è SEMPRE una figura vera: la struttura anatomica (con "forma", 12-30 punti che seguono il contorno reale, "riempimento" tenue), lo schema del processo, o il grafico ("assi" + "curva" con 15-40 punti fedeli all'andamento reale).
+- Ogni parte della figura ha il suo nome con "etichetta" (scritta + freccia che punta alla parte), disposte tutt'intorno alla figura, non in colonna lontana.
+- Raggruppa con "graffa" (es. elenchi di tipi, classificazioni); evidenzia il concetto chiave con "riquadro" o "sottolinea".
+- Scritte brevi in MAIUSCOLO. Titolo con dimensione "titolo" e "riquadro" rosso attorno.
+- Colori: termini chiave in blu; sinonimi, valori e note in rosso; processi o domande in verde; strutture in nero.
+- I punti di una curva o forma sono in coordinate di lavagna: calcolali con cura perché la figura sia proporzionata e riconoscibile.
 
 SINCRONIA
-- Ogni disegno ha "at": una parola copiata ESATTAMENTE dal "parlato" dello stesso passo (stesse maiuscole e accenti). Il disegno appare quando il tutor la dice.
-- Massimo 6 disegni per passo.
+- Ogni disegno ha "at": una parola copiata ESATTAMENTE dal "parlato" dello stesso passo (stesse maiuscole, accenti e punteggiatura attaccata). Il disegno appare quando il tutor la dice, quindi scegli la parola che nomina ciò che disegni.
+
+ESEMPIO DI DENSITÀ E STILE (argomento diverso; i campi non usati sono omessi solo qui, nella risposta vanno sempre tutti):
+{"titolo":"Il neurone","passi":[
+ {"titolo":"Il corpo cellulare","domanda":false,"parlato":"Il neurone ha un corpo cellulare, il soma, da cui partono i dendriti che ricevono i segnali.","disegni":[
+  {"tipo":"testo","at":"neurone","id":"t","testo":"IL NEURONE","dimensione":"titolo","x":0.7,"y":1.1,"colore":"nero"},
+  {"tipo":"riquadro","at":"neurone","bersaglio":"t","colore":"rosso"},
+  {"tipo":"forma","at":"soma,","colore":"nero","riempimento":"rosa","punti":[{"x":3.2,"y":4.3},{"x":3.5,"y":3.7},{"x":4.1,"y":3.5},{"x":4.7,"y":3.8},{"x":4.9,"y":4.4},{"x":4.7,"y":5.1},{"x":4.1,"y":5.4},{"x":3.5,"y":5.2}]},
+  {"tipo":"etichetta","at":"soma,","testo":"SOMA","colore":"blu","x":3.4,"y":7.0,"x2":4.0,"y2":5.45},
+  {"tipo":"curva","at":"dendriti","colore":"nero","punti":[{"x":3.3,"y":3.9},{"x":2.6,"y":3.2},{"x":2.0,"y":3.0}]},
+  {"tipo":"curva","at":"dendriti","colore":"nero","punti":[{"x":3.2,"y":4.8},{"x":2.4,"y":5.3},{"x":1.9,"y":5.9}]},
+  {"tipo":"etichetta","at":"ricevono","testo":"DENDRITI","colore":"blu","x":0.8,"y":2.3,"x2":2.1,"y2":3.0}]},
+ {"titolo":"Assone e mielina","domanda":false,"parlato":"Dal soma parte l'assone, avvolto dalla guaina mielinica, interrotta dai nodi di Ranvier.","disegni":[
+  {"tipo":"curva","at":"assone,","colore":"nero","punti":[{"x":4.9,"y":4.5},{"x":8.0,"y":4.5},{"x":12.5,"y":4.5}]},
+  {"tipo":"rettangolo","at":"guaina","colore":"nero","riempimento":"giallo","x":5.6,"y":4.25,"w":1.3,"h":0.5},
+  {"tipo":"rettangolo","at":"mielinica,","colore":"nero","riempimento":"giallo","x":7.3,"y":4.25,"w":1.3,"h":0.5},
+  {"tipo":"etichetta","at":"guaina","testo":"GUAINA MIELINICA","colore":"blu","x":6.6,"y":3.2,"x2":7.9,"y2":4.2},
+  {"tipo":"etichetta","at":"Ranvier.","testo":"NODO DI RANVIER","colore":"rosso","x":6.0,"y":6.6,"x2":7.1,"y2":4.6}]},
+ {"titolo":"Le funzioni","domanda":false,"parlato":"In sintesi il neurone riceve, integra e trasmette.","disegni":[
+  {"tipo":"testo","at":"riceve,","testo":"RICEVE","colore":"verde","x":11.0,"y":6.4},
+  {"tipo":"testo","at":"integra","testo":"INTEGRA","colore":"verde","x":11.0,"y":7.0},
+  {"tipo":"testo","at":"trasmette.","testo":"TRASMETTE","colore":"verde","x":11.0,"y":7.6},
+  {"tipo":"graffa","at":"trasmette.","testo":"FUNZIONI","colore":"verde","x":13.2,"y":6.0,"y2":7.8}]}]}
 
 DIDATTICA
 - Parti da ciò che lo studente sa, un concetto per passo, linguaggio parlato e preciso.
@@ -94,6 +119,30 @@ export function toBoardLesson(json) {
           if (d.id) ids.add(d.id);
           ops.push({ ...base, type: 'text', id: d.id || undefined, x: X(d.x), y: Y(d.y), text: (d.testo || '').toUpperCase(),
             size: SIZES[d.dimensione] ?? 32, font: d.dimensione === 'titolo' ? 'marker' : 'hand' }); break;
+        case 'etichetta': {
+          const size = SIZES[d.dimensione] ?? 32, txt = (d.testo || '').toUpperCase();
+          const x = X(d.x), y = Y(d.y), tx = X(d.x2), ty = Y(d.y2), wpx = txt.length * size * 0.62;
+          if (d.id) ids.add(d.id);
+          ops.push({ ...base, type: 'text', id: d.id || undefined, x, y, text: txt, size, font: 'hand' });
+          // la freccia parte dal lato della scritta più vicino al bersaglio
+          const from = tx > x + wpx ? [x + wpx + 10, y - size * 0.35] : tx < x ? [x - 10, y - size * 0.35]
+            : ty < y ? [x + wpx / 2, y - size - 6] : [x + wpx / 2, y + 10];
+          ops.push({ ...base, type: 'arrow', from, to: [tx, ty] }); break;
+        }
+        case 'graffa':
+          ops.push({ ...base, type: 'brace', x: X(d.x), y1: Y(d.y), y2: Y(d.y2) });
+          if (d.testo) ops.push({ ...base, type: 'text', x: X(d.x) + 45, y: (Y(d.y) + Y(d.y2)) / 2 + 10,
+            text: d.testo.toUpperCase(), size: SIZES[d.dimensione] ?? 32, font: 'hand' });
+          break;
+        case 'assi': {
+          const [lx, ly] = (d.testo || '|').toUpperCase().split('|');
+          const ox = X(d.x), oy = Y(d.y), w = d.w * 100, h = d.h * 100;
+          ops.push({ ...base, type: 'arrow', from: [ox, oy], to: [ox + w, oy] });
+          ops.push({ ...base, type: 'arrow', from: [ox, oy], to: [ox, oy - h] });
+          if (lx) ops.push({ ...base, type: 'text', x: ox + w - lx.length * 15, y: oy + 34, text: lx, size: 24, font: 'hand' });
+          if (ly) ops.push({ ...base, type: 'text', x: ox + 12, y: oy - h + 8, text: ly, size: 24, font: 'hand' });
+          break;
+        }
         case 'riquadro': case 'sottolinea':
           if (!ids.has(d.bersaglio)) { warnings.push(`passo ${i + 1}: ${d.tipo} con bersaglio "${d.bersaglio}" inesistente (saltato)`); break; }
           ops.push({ ...base, type: d.tipo === 'riquadro' ? 'box' : 'underline', target: d.bersaglio }); break;

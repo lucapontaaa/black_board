@@ -3,7 +3,7 @@ import { LESSON_SCHEMA, systemPrompt } from './schema.js';
 
 export const PRESETS = {
   gemini: { label: 'Google Gemini', kind: 'gemini', model: 'gemini-4-hydrogen', files: 'PDF e immagini',
-    fallbacks: ['gemini-3.5-flash-lite', 'gemini-3.6-flash'] },
+    fallbacks: ['gemini-3.6-flash', 'gemini-3.5-flash-lite'] },   // dal più capace al più leggero
   groq: { label: 'Groq', kind: 'openai', base: 'https://api.groq.com/openai/v1', model: 'qwen/qwen3.8-27b', files: 'solo immagini' },
   openrouter: { label: 'OpenRouter (:free)', kind: 'openai', base: 'https://openrouter.ai/api/v1', model: '', files: 'dipende dal modello' },
   qwen: { label: 'Qwen (Alibaba, Singapore)', kind: 'openai', base: 'https://dashscope-intl.aliyuncs.com/compatible-mode/v1', model: '', files: 'solo immagini' },

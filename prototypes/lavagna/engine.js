@@ -61,6 +61,11 @@ export class Board {
         .flatMap(d => this.#strokes(d));
     } else if (op.type === 'ellipse') {
       parts = this.#strokes(gen.ellipse(op.cx, op.cy, op.w, op.h, this.#opts(op)));
+    } else if (op.type === 'brace') {   // graffa verticale aperta a sinistra, punta a destra
+      const { x, y1, y2 } = op, w = 16, ym = (y1 + y2) / 2, q = Math.min(22, (y2 - y1) / 4);
+      const d = `M ${x} ${y1} Q ${x + w} ${y1} ${x + w} ${y1 + q} L ${x + w} ${ym - q} Q ${x + w} ${ym} ${x + 2 * w} ${ym} ` +
+        `Q ${x + w} ${ym} ${x + w} ${ym + q} L ${x + w} ${y2 - q} Q ${x + w} ${y2} ${x} ${y2}`;
+      parts = this.#strokes(gen.path(d, this.#opts({ ...op, width: 3.5 })));
     } else if (op.type === 'rect') {
       parts = this.#strokes(gen.rectangle(op.x, op.y, op.w, op.h, this.#opts(op)));
     } else if (op.type === 'curve') {
