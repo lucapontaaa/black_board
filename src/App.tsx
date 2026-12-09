@@ -1,6 +1,8 @@
 import { useMemo, useRef, useState } from 'react'
 import { AiError, createRouter, fileToAttachment, type RoutedProgress } from './ai/index.ts'
+import { IndexedDbStore, newId, type LessonRecord } from './archive/index.ts'
 import { SAMPLE_LESSON, toPlayable, type PlayableLesson } from './format/index.ts'
+import { ArchiveScreen } from './screens/ArchiveScreen.tsx'
 import { LessonScreen } from './lesson-screen/LessonScreen.tsx'
 import { ErrorScreen } from './screens/ErrorScreen.tsx'
 import { GeneratingScreen } from './screens/GeneratingScreen.tsx'
@@ -8,15 +10,16 @@ import { QuestionScreen, type QuestionInput } from './screens/QuestionScreen.tsx
 import { SettingsScreen } from './screens/SettingsScreen.tsx'
 import { languageByCode } from './settings/languages.ts'
 import { availableProviders, isReady, loadSettings, saveSettings, type Settings } from './settings/settings.ts'
-import { STRINGS, type UiLanguage } from './strings.ts'
+import { STRINGS, fill, type UiLanguage } from './strings.ts'
 
 type Screen =
   | { name: 'home' }
+  | { name: 'archive' }
   | { name: 'settings'; then: 'home' | 'question' }
   | { name: 'question'; error?: string }
   | { name: 'generating'; startedAt: number; progress: RoutedProgress | null }
   | { name: 'error'; message: string; detail?: string; suggestSettings: boolean }
-  | { name: 'lesson'; lesson: PlayableLesson; lang: string }
+  | { name: 'lesson'; lesson: PlayableLesson; lang: string; notice?: string }
 
 /** La Lezione riassunta per l'IA: titolo e parlato dei passi. */
 const outlineOf = (lesson: PlayableLesson) => ({
@@ -31,6 +34,10 @@ export default function App({ lang = 'it' }: { lang?: UiLanguage }) {
   const [question, setQuestion] = useState<QuestionInput>(() => ({ question: '', file: null, languageCode: settings.lessonLanguage }))
   const abortRef = useRef<AbortController | null>(null)
   const sample = useMemo(() => toPlayable(SAMPLE_LESSON).lesson, [])
+  const store = useMemo(() => new IndexedDbStore(), [])
+
+  const openRecord = (record: LessonRecord) =>
+    setScreen({ name: 'lesson', lesson: toPlayable(record.lesson).lesson, lang: record.language })
 
   const updateSettings = (next: Settings) => {
     setSettings(next)
@@ -87,7 +94,22 @@ export default function App({ lang = 'it' }: { lang?: UiLanguage }) {
         },
       )
       if (controller.signal.aborted) return
-      setScreen({ name: 'lesson', lesson: toPlayable(result.value).lesson, lang: input.languageCode })
+      // ogni lezione preparata finisce nell'Archivio, con l'Allegato
+      const record: LessonRecord = {
+        id: newId(),
+        savedAt: Date.now(),
+        language: input.languageCode,
+        question: input.question.trim(),
+        lesson: result.value,
+        provider: result.provider,
+        model: result.model,
+        attachment: attachment ?? null,
+      }
+      const notice = await store.put(record).then(
+        () => undefined,
+        (error: unknown) => fill(t['archive.saveFailed'], { error: error instanceof Error ? error.message : String(error) }),
+      )
+      setScreen({ name: 'lesson', lesson: toPlayable(result.value).lesson, lang: input.languageCode, notice })
     } catch (error) {
       if (controller.signal.aborted) return
       const aiError = error instanceof AiError ? error : null
@@ -155,12 +177,15 @@ export default function App({ lang = 'it' }: { lang?: UiLanguage }) {
           onBack={() => setScreen({ name: 'question' })}
         />
       )
+    case 'archive':
+      return <ArchiveScreen strings={t} store={store} onOpen={openRecord} onBack={() => setScreen({ name: 'home' })} />
     case 'lesson':
       return (
         <LessonScreen
           lesson={screen.lesson}
           lang={screen.lang}
           strings={t}
+          notice={screen.notice}
           socratic={settings.socratic}
           onSocraticChange={(socratic) => updateSettings({ ...settings, socratic })}
           evaluate={evaluatorFor(screen.lesson, screen.lang)}
@@ -176,6 +201,9 @@ export default function App({ lang = 'it' }: { lang?: UiLanguage }) {
           <p className="home-actions">
             <button type="button" className="home-cta" onClick={newLesson}>
               {t.newLesson}
+            </button>
+            <button type="button" className="home-secondary" onClick={() => setScreen({ name: 'archive' })}>
+              {t.myLessons}
             </button>
             <button type="button" className="home-secondary" onClick={() => setScreen({ name: 'lesson', lesson: sample, lang: 'it-IT' })}>
               {t.trySample}
