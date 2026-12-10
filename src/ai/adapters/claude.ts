@@ -25,8 +25,7 @@ export async function claudeComplete(
   makeClient: (apiKey: string) => ClaudeClient = createClaudeClient,
 ): Promise<CompletionResult> {
   const content: Anthropic.ContentBlockParam[] = []
-  if (req.attachment) {
-    const { mimeType, data } = req.attachment
+  for (const { mimeType, data } of req.attachments ?? []) {
     if (mimeType === 'application/pdf') {
       content.push({ type: 'document', source: { type: 'base64', media_type: 'application/pdf', data } })
     } else if (['image/jpeg', 'image/png', 'image/gif', 'image/webp'].includes(mimeType)) {

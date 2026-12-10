@@ -1,6 +1,7 @@
 // File di lezione (.blackboard.json): esportazione e importazione di una Lezione.
 import { FORMAT_VERSION, LessonFormatError, parseLesson } from '../format/index.ts'
 import { parseStoredReview, type Review } from '../review/index.ts'
+import { parseMaterialNotes, type MaterialNotes } from '../material/notes.ts'
 import { isTutorId, type TutorId } from '../tutors/index.ts'
 import { newId, type LessonRecord } from './record.ts'
 
@@ -20,7 +21,10 @@ export interface LessonFile {
   steps: LessonRecord['lesson']['steps']
   /** Il Tutor della lezione. Facoltativo: i file di prima dei Tutor restano validi. */
   tutor?: TutorId
-  attachment?: { mimeType: string; name?: string; data: string }
+  /** Gli Allegati, solo se lo Studente li include. I file di prima avevano un solo `attachment`. */
+  attachments?: { mimeType: string; name?: string; data: string }[]
+  /** Gli Appunti del materiale (testo): viaggiano sempre, così chi importa può rispiegare senza i file. */
+  materialNotes?: MaterialNotes
   /** Campo facoltativo: i file senza Ripasso restano validi. */
   review?: Review
   /** Quando è stato esportato (ms dal 1970): ordina il Catalogo. Facoltativo. */
@@ -46,8 +50,9 @@ export function exportLesson(record: LessonRecord, includeAttachment: boolean, n
   }
   if (record.tutor) file.tutor = record.tutor
   if (record.review) file.review = record.review
-  if (includeAttachment && record.attachment) {
-    file.attachment = { mimeType: record.attachment.mimeType, name: record.attachment.name, data: record.attachment.data }
+  if (record.materialNotes) file.materialNotes = record.materialNotes
+  if (includeAttachment && record.attachments.length > 0) {
+    file.attachments = record.attachments.map((a) => ({ mimeType: a.mimeType, name: a.name, data: a.data }))
   }
   return JSON.stringify(file, null, 2)
 }
@@ -85,11 +90,12 @@ export function importLesson(content: string, now = Date.now()): LessonRecord {
     if (error instanceof LessonFormatError) throw new LessonFileError(`La lezione nel file non è valida: ${error.message}`)
     throw error
   }
-  const a = data.attachment
-  const attachment =
+  const readAttachment = (a: unknown) =>
     isRecord(a) && typeof a.mimeType === 'string' && typeof a.data === 'string'
-      ? { mimeType: a.mimeType, data: a.data, ...(typeof a.name === 'string' ? { name: a.name } : {}) }
-      : null
+      ? [{ mimeType: a.mimeType, data: a.data, ...(typeof a.name === 'string' ? { name: a.name } : {}) }]
+      : []
+  const attachments = Array.isArray(data.attachments) ? data.attachments.flatMap(readAttachment) : readAttachment(data.attachment)
+  const materialNotes = parseMaterialNotes(data.materialNotes)
   return {
     id: newId(),
     savedAt: now,
@@ -98,14 +104,14 @@ export function importLesson(content: string, now = Date.now()): LessonRecord {
     lesson,
     provider: text(data.provider),
     model: text(data.model),
-    attachment,
+    attachments,
+    ...(materialNotes ? { materialNotes } : {}),
     ...(isTutorId(data.tutor) ? { tutor: data.tutor } : {}),
     review: parseStoredReview(data.review, lesson.steps.length),
   }
 }
 
-/** Dimensione dell'Allegato in byte, dal base64. */
-export function attachmentBytes(record: Pick<LessonRecord, 'attachment'>): number {
-  const data = record.attachment?.data ?? ''
-  return Math.floor((data.length * 3) / 4) - (data.endsWith('==') ? 2 : data.endsWith('=') ? 1 : 0)
+/** Dimensione degli Allegati in byte, dal base64. */
+export function attachmentBytes(record: Pick<LessonRecord, 'attachments'>): number {
+  return record.attachments.reduce((n, a) => n + Math.floor((a.data.length * 3) / 4) - (a.data.endsWith('==') ? 2 : a.data.endsWith('=') ? 1 : 0), 0)
 }

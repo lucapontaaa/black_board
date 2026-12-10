@@ -3,9 +3,9 @@
 import { PROVIDERS } from './providers.ts'
 import type { ProviderId } from './types.ts'
 
-export type Task = 'material' | 'lesson' | 'evaluate' | 'sideSheet' | 'review'
+export type Task = 'material' | 'notes' | 'lesson' | 'evaluate' | 'sideSheet' | 'review'
 
-export const TASKS: readonly Task[] = ['material', 'lesson', 'evaluate', 'sideSheet', 'review']
+export const TASKS: readonly Task[] = ['material', 'notes', 'lesson', 'evaluate', 'sideSheet', 'review']
 
 /**
  * Ordine di preferenza per compito. Scelta iniziale, da rivedere con prove vere:
@@ -16,6 +16,8 @@ export const TASKS: readonly Task[] = ['material', 'lesson', 'evaluate', 'sideSh
  */
 export const TASK_PREFERENCE: Record<Task, readonly ProviderId[]> = {
   material: ['gemini', 'claude', 'qwen', 'groq', 'openrouter'],
+  // argomenti e condensazione di appunti lunghi: serve un contesto ampio
+  notes: ['gemini', 'claude', 'qwen', 'groq', 'openrouter'],
   lesson: ['claude', 'gemini', 'groq', 'openrouter', 'qwen'],
   evaluate: ['claude', 'gemini', 'groq', 'openrouter', 'qwen'],
   sideSheet: ['claude', 'gemini', 'groq', 'openrouter', 'qwen'],

@@ -33,11 +33,11 @@ describe('schermate del catalogo', () => {
       lesson: SAMPLE_LESSON,
       provider: 'p',
       model: 'm',
-      attachment: { mimeType: 'application/pdf', data: 'AA==' },
+      attachments: [{ mimeType: 'application/pdf', data: 'AA==' }],
       review: { ...SAMPLE_REVIEW, progress: { score: { correct: 3, total: 4, at: 5 }, unknownCards: [1] } },
     }
     const proposed = forClass(record)
-    expect(proposed.attachment).toBeNull()
+    expect(proposed.attachments).toEqual([])
     expect(proposed.review?.progress).toEqual({ score: null, unknownCards: [] })
     expect(proposed.review?.quiz).toEqual(SAMPLE_REVIEW.quiz)
     expect(record.review.progress.score).not.toBeNull() // la propria copia resta com'è

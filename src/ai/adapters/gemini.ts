@@ -13,9 +13,9 @@ interface InteractionResponse {
 
 export async function geminiComplete(req: CompletionRequest, fetchFn: FetchLike = fetch): Promise<CompletionResult> {
   const input: Record<string, unknown>[] = []
-  if (req.attachment) {
-    const isPdf = req.attachment.mimeType === 'application/pdf'
-    input.push({ type: isPdf ? 'document' : 'image', data: req.attachment.data, mime_type: req.attachment.mimeType })
+  for (const a of req.attachments ?? []) {
+    const isPdf = a.mimeType === 'application/pdf'
+    input.push({ type: isPdf ? 'document' : 'image', data: a.data, mime_type: a.mimeType })
   }
   input.push({ type: 'text', text: req.prompt })
 

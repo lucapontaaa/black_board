@@ -6,13 +6,19 @@ import { LessonFormatError, parseLesson } from '../format/parse.ts'
 import type { Lesson } from '../format/lesson.ts'
 import { AiError } from './errors.ts'
 import {
+  CONDENSED_SCHEMA,
   EVALUATION_SCHEMA,
   MATERIAL_SCHEMA,
-  materialPrompts,
   SIDE_SHEET_SCHEMA,
+  TOPICS_SCHEMA,
+  condensePrompts,
   evaluationPrompts,
+  materialPrompts,
   sideSheetPrompts,
+  topicsPrompts,
   type EvaluationInput,
+  type MaterialInput,
+  type NotesInput,
   type SideSheetInput,
 } from './prompts.ts'
 import { complete, modelsToTry, type Transport } from './providers.ts'
@@ -78,8 +84,7 @@ export interface LessonRequest {
   language: string
   /** Stile di insegnamento del Tutor, da aggiungere al prompt. */
   tutorStyle?: string
-  attachment?: Attachment
-  /** Appunti già estratti dal materiale da un altro servizio (al posto dell'Allegato). */
+  /** Appunti del materiale, già estratti dagli Allegati. */
   material?: string
   /** "Rispiegamelo in un altro modo": la Lezione precedente, da non ripetere. */
   differentFrom?: { title: string; steps: readonly { title: string; speech: string }[] }
@@ -90,7 +95,13 @@ export function createAi(settings: AiSettings, deps: Dependencies = {}) {
 
   async function run<T>(
     fast: boolean,
-    request: { system: string; prompt: string; schema: Readonly<Record<string, unknown>>; schemaName: string; attachment?: Attachment },
+    request: {
+      system: string
+      prompt: string
+      schema: Readonly<Record<string, unknown>>
+      schemaName: string
+      attachments?: readonly Attachment[]
+    },
     read: (json: unknown) => T,
     options: RequestOptions,
   ): Promise<Generated<T>> {
@@ -126,22 +137,33 @@ export function createAi(settings: AiSettings, deps: Dependencies = {}) {
       const prompt = question + material + previous
       return run(
         false,
-        { system: systemPrompt(input.language, input.tutorStyle), prompt, schema: LESSON_SCHEMA, schemaName: 'lesson', attachment: input.attachment },
+        { system: systemPrompt(input.language, input.tutorStyle), prompt, schema: LESSON_SCHEMA, schemaName: 'lesson' },
         (json) => readLesson(json),
         options,
       )
     },
 
-    /** Legge l'Allegato e ne estrae appunti, per un altro servizio che scriverà la lezione. */
-    readMaterial(input: LessonRequest & { attachment: Attachment }, options: RequestOptions = {}): Promise<Generated<string>> {
+    /** Legge un blocco del materiale (tutti PDF o tutte immagini) e ne estrae appunti. */
+    readMaterial(input: MaterialBlockInput, options: RequestOptions = {}): Promise<Generated<string>> {
       return run(
         false,
-        { ...materialPrompts(input), schema: MATERIAL_SCHEMA, schemaName: 'material', attachment: input.attachment },
-        (json) => {
-          const notes = isRecord(json) && typeof json.notes === 'string' ? json.notes.trim() : ''
-          if (!notes) throw new AiError('invalid-response', 'Il servizio non ha estratto nulla dal materiale.')
-          return notes
-        },
+        { ...materialPrompts(input), schema: MATERIAL_SCHEMA, schemaName: 'material', attachments: input.attachments },
+        (json) => readNotes(json, 'Il servizio non ha estratto nulla dal materiale.'),
+        options,
+      )
+    },
+
+    /** Gli Argomenti di un materiale lungo. */
+    topics(input: NotesInput, options: RequestOptions = {}): Promise<Generated<Topic[]>> {
+      return run(true, { ...topicsPrompts(input), schema: TOPICS_SCHEMA, schemaName: 'topics' }, (json) => readTopics(json, input.parts.length), options)
+    },
+
+    /** Condensa appunti troppo lunghi intorno alla domanda. */
+    condenseNotes(input: NotesInput, options: RequestOptions = {}): Promise<Generated<string>> {
+      return run(
+        false,
+        { ...condensePrompts(input), schema: CONDENSED_SCHEMA, schemaName: 'material' },
+        (json) => readNotes(json, 'Il servizio non ha condensato gli appunti.'),
         options,
       )
     },
@@ -196,6 +218,36 @@ export function createAi(settings: AiSettings, deps: Dependencies = {}) {
 }
 
 export type Ai = ReturnType<typeof createAi>
+
+export interface MaterialBlockInput extends MaterialInput {
+  attachments: readonly Attachment[]
+}
+
+/** Un Argomento del materiale: titolo e parti (da 0) che lo coprono. */
+export interface Topic {
+  title: string
+  parts: number[]
+}
+
+function readNotes(json: unknown, emptyMessage: string): string {
+  const notes = isRecord(json) && typeof json.notes === 'string' ? json.notes.trim() : ''
+  if (!notes) throw new AiError('invalid-response', emptyMessage)
+  return notes
+}
+
+/** Argomenti con almeno una parte valida; le parti arrivano numerate da 1. */
+export function readTopics(json: unknown, partCount: number): Topic[] {
+  const raw = isRecord(json) && Array.isArray(json.topics) ? json.topics : []
+  const topics = raw
+    .filter(isRecord)
+    .map((t) => ({
+      title: typeof t.title === 'string' ? t.title.trim() : '',
+      parts: [...new Set((Array.isArray(t.parts) ? t.parts : []).filter((n): n is number => Number.isInteger(n) && n >= 1 && n <= partCount).map((n) => n - 1))].sort((a, b) => a - b),
+    }))
+    .filter((t) => t.title && t.parts.length > 0)
+  if (topics.length === 0) throw new AiError('invalid-response', 'Il servizio non ha trovato argomenti nel materiale.')
+  return topics.slice(0, 12)
+}
 
 // --- lettura delle risposte --------------------------------------------------------------------
 

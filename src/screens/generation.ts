@@ -5,7 +5,7 @@ import { fill, type Strings } from '../strings.ts'
 export function progressText(routed: RoutedProgress | null, t: Strings): string {
   if (!routed) return t['generating.tip']
   const progress = routed.step
-  const stage = fill(routed.task === 'material' ? t['generating.material'] : t['generating.lesson'], {
+  const stage = fill(routed.task === 'material' || routed.task === 'notes' ? t['generating.material'] : t['generating.lesson'], {
     provider: PROVIDERS[routed.provider].name,
   })
   if (!progress) return stage

@@ -9,6 +9,8 @@ export interface ReviewInput {
   language: string
   /** Domande già fatte: con "Altre domande" il nuovo quiz le evita. */
   avoid?: readonly string[]
+  /** Appunti del materiale dello Studente, se la lezione ne aveva. */
+  material?: string
 }
 
 const QUIZ_RULES = `QUIZ
@@ -42,5 +44,5 @@ function lessonPrompt(input: ReviewInput): string {
   const avoid = input.avoid?.length ? `\n\nALREADY ASKED (do not repeat):\n${input.avoid.map((q) => `- ${q}`).join('\n')}` : ''
   return `STUDENT'S QUESTION: ${input.question || '(not given)'}
 LESSON: ${input.lesson.title}
-${outline(input.lesson)}${avoid}`
+${outline(input.lesson)}${avoid}${input.material ? `\n\nNOTES FROM THE STUDENT'S MATERIAL (stay within it):\n${input.material}` : ''}`
 }

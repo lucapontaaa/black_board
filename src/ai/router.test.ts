@@ -18,6 +18,8 @@ const json = (data: unknown, status = 200) => new Response(JSON.stringify(data),
 const geminiOk = (payload: unknown) =>
   json({ status: 'completed', steps: [{ type: 'model_output', content: [{ type: 'text', text: JSON.stringify(payload) }] }] })
 
+const openAiOk = (payload: unknown) => json({ choices: [{ message: { content: JSON.stringify(payload) }, finish_reason: 'stop' }] })
+
 /** Servizi finti: registrano chi ha ricevuto cosa. */
 function fakes(replies: { gemini?: Response[]; claude?: (unknown | Error)[]; groq?: Response[] }) {
   const log: { provider: string; prompt: string; attachment: boolean }[] = []
@@ -53,11 +55,11 @@ function fakes(replies: { gemini?: Response[]; claude?: (unknown | Error)[]; gro
 
 describe('chi fa cosa', () => {
   it('con Gemini e Claude: Gemini legge, Claude scrive, valuta e rispiega', () => {
-    expect(assignments([gemini, claude])).toEqual({ material: 'gemini', lesson: 'claude', evaluate: 'claude', sideSheet: 'claude', review: 'claude' })
+    expect(assignments([gemini, claude])).toEqual({ material: 'gemini', notes: 'gemini', lesson: 'claude', evaluate: 'claude', sideSheet: 'claude', review: 'claude' })
   })
 
   it('con una sola chiave fa tutto quel servizio', () => {
-    expect(assignments([gemini])).toEqual({ material: 'gemini', lesson: 'gemini', evaluate: 'gemini', sideSheet: 'gemini', review: 'gemini' })
+    expect(assignments([gemini])).toEqual({ material: 'gemini', notes: 'gemini', lesson: 'gemini', evaluate: 'gemini', sideSheet: 'gemini', review: 'gemini' })
   })
 
   it('Groq non legge i PDF ma le foto sì', () => {
@@ -81,11 +83,13 @@ describe('smistamento delle richieste', () => {
     expect(log.map((l) => l.provider)).toEqual(['claude'])
   })
 
-  it('con un PDF: Gemini legge e prende appunti, Claude scrive la lezione dagli appunti', async () => {
+  it('il materiale lo legge Gemini, la lezione la scrive Claude dagli appunti', async () => {
     const { deps, log } = fakes({ gemini: [geminiOk({ notes: 'Slide 3: canali del sodio voltaggio-dipendenti.' })], claude: [SAMPLE_LESSON] })
     const progress: RoutedProgress[] = []
-    const result = await createRouter([gemini, claude], deps).generateLesson(
-      { question: 'Spiegami la slide 3', language: 'italiano', attachment: PDF },
+    const router = createRouter([gemini, claude], deps)
+    const notes = await router.readMaterial({ question: 'Spiegami la slide 3', language: 'italiano', attachments: [PDF] }, { onProgress: (p) => progress.push(p) })
+    const result = await router.generateLesson(
+      { question: 'Spiegami la slide 3', language: 'italiano', material: notes.value },
       { onProgress: (p) => progress.push(p) },
     )
     expect(result.provider).toBe('claude')
@@ -100,10 +104,17 @@ describe('smistamento delle richieste', () => {
     ])
   })
 
-  it('con una sola chiave l’Allegato va nella stessa richiesta della lezione', async () => {
-    const { deps, log } = fakes({ gemini: [geminiOk(SAMPLE_LESSON)] })
-    await createRouter([gemini], deps).generateLesson({ question: 'q', language: 'italiano', attachment: PNG })
-    expect(log.map((l) => [l.provider, l.attachment])).toEqual([['gemini', true]])
+  it('le foto le legge anche Groq, se è l’unico', async () => {
+    const { deps, log } = fakes({ groq: [openAiOk({ notes: 'foto' })] })
+    await createRouter([groq], deps).readMaterial({ question: 'q', language: 'italiano', attachments: [PNG, PNG] })
+    expect(log.map((l) => [l.provider, l.attachment])).toEqual([['groq', true]])
+  })
+
+  it('argomenti e condensazione vanno a Gemini, che ha il contesto più ampio', async () => {
+    const { deps, log } = fakes({ gemini: [geminiOk({ topics: [{ title: 'Canali', parts: [2, 9] }] })] })
+    const result = await createRouter([gemini, claude], deps).topics({ parts: [{ label: 'a', notes: 'x' }, { label: 'b', notes: 'y' }], question: '', language: 'it' })
+    expect(log.map((l) => l.provider)).toEqual(['gemini'])
+    expect(result.value).toEqual([{ title: 'Canali', parts: [1] }])
   })
 
   it('se Claude non risponde la lezione la scrive Gemini', async () => {
@@ -121,7 +132,7 @@ describe('smistamento delle richieste', () => {
 
   it('PDF senza nessun servizio che lo legga: errore chiaro, nessuna richiesta', async () => {
     const { deps, log } = fakes({})
-    await expect(createRouter([groq], deps).generateLesson({ question: 'q', language: 'it', attachment: PDF })).rejects.toMatchObject({
+    await expect(createRouter([groq], deps).readMaterial({ question: 'q', language: 'it', attachments: [PDF] })).rejects.toMatchObject({
       kind: 'unsupported',
     })
     expect(log).toEqual([])

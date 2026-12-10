@@ -98,7 +98,7 @@ export function ArchiveScreen({ strings: t, store, onOpen, onReview, subjects = 
                 <p className="field-note">
                   {new Date(r.savedAt).toLocaleString()} · {languageByCode(r.language).name} · {fill(t['archive.steps'], { count: r.lesson.steps.length })}
                   {r.model && ` · ${r.model}`}
-                  {r.attachment?.name && ` · 📎 ${r.attachment.name}`}
+                  {r.attachments.length > 0 && ` · 📎 ${r.attachments.map((a) => a.name ?? '').filter(Boolean).join(', ') || r.attachments.length}`}
                   {r.review?.progress.score && ` · ${fill(t['review.score'], { correct: r.review.progress.score.correct, total: r.review.progress.score.total })}`}
                 </p>
               </div>
@@ -114,7 +114,7 @@ export function ArchiveScreen({ strings: t, store, onOpen, onReview, subjects = 
                 <button type="button" onClick={() => download(fileName(r.lesson.title), exportLesson(r, withAttachment[r.id] ?? false))}>
                   ⬇ {t['archive.export']}
                 </button>
-                {r.attachment && (
+                {r.attachments.length > 0 && (
                   <label className="checkbox">
                     <input
                       type="checkbox"

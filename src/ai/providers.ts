@@ -12,6 +12,8 @@ export interface ProviderInfo {
   /** Piano gratuito disponibile (Claude richiede credito nella Console). */
   free: boolean
   attachments: AttachmentSupport
+  /** Immagini al massimo in una richiesta (limiti dei servizi, verificati a dicembre 2026; OpenRouter: prudenza). */
+  maxImages: number
   /** Modelli per generare le lezioni, dal più capace. Vuoto: lo Studente deve indicarne uno. */
   models: readonly string[]
   /** Modelli veloci per le richieste brevi (valutare una risposta). */
@@ -26,6 +28,7 @@ export const PROVIDERS: Record<ProviderId, ProviderInfo> = {
     name: 'Google Gemini',
     free: true,
     attachments: 'pdf-and-images',
+    maxImages: 20,
     models: ['gemini-4-hydrogen', 'gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite'],
     fastModels: ['gemini-3.6-flash', 'gemini-3.5-flash-lite'],
     keyUrl: 'https://aistudio.google.com/apikey',
@@ -35,6 +38,7 @@ export const PROVIDERS: Record<ProviderId, ProviderInfo> = {
     name: 'Groq',
     free: true,
     attachments: 'images',
+    maxImages: 3,
     models: ['qwen/qwen3.8-27b'],
     fastModels: ['qwen/qwen3.8-27b'],
     keyUrl: 'https://console.groq.com/keys',
@@ -44,6 +48,7 @@ export const PROVIDERS: Record<ProviderId, ProviderInfo> = {
     name: 'OpenRouter (modelli :free)',
     free: true,
     attachments: 'depends-on-model',
+    maxImages: 4,
     models: [],
     fastModels: [],
     keyUrl: 'https://openrouter.ai/settings/keys',
@@ -53,6 +58,7 @@ export const PROVIDERS: Record<ProviderId, ProviderInfo> = {
     name: 'Qwen (Alibaba Cloud, Singapore)',
     free: true,
     attachments: 'images',
+    maxImages: 8,
     models: [],
     fastModels: [],
     keyUrl: 'https://modelstudio.console.alibabacloud.com/',
@@ -62,6 +68,7 @@ export const PROVIDERS: Record<ProviderId, ProviderInfo> = {
     name: 'Claude (Anthropic, a pagamento)',
     free: false,
     attachments: 'pdf-and-images',
+    maxImages: 20,
     models: ['claude-opus-5-5', 'claude-sonnet-5-5'],
     fastModels: ['claude-haiku-5-5', 'claude-sonnet-5-5'],
     keyUrl: 'https://platform.claude.com/settings/keys',

@@ -1,11 +1,11 @@
 // Domanda iniziale: testo, Allegato facoltativo e lingua della lezione.
 import { useState } from 'react'
-import { ACCEPTED_TYPES, PROVIDERS, assignments, canRead, type ProviderAccess } from '../ai/index.ts'
+import { ACCEPTED_TYPES, PROVIDERS, assignments, type ProviderAccess } from '../ai/index.ts'
 import { LESSON_LANGUAGES } from '../settings/languages.ts'
 import { TUTORS, type TutorId } from '../tutors/index.ts'
-import type { Strings } from '../strings.ts'
+import { fill, type Strings } from '../strings.ts'
 
-import { canSubmit, type QuestionInput } from './question.ts'
+import { canSubmit, FILE_LIMITS, fileProblem, type FileProblem, type QuestionInput } from './question.ts'
 
 export type { QuestionInput }
 
@@ -23,9 +23,23 @@ export interface QuestionScreenProps {
 
 export function QuestionScreen({ strings: t, available, initial, error, onSubmit, onOpenSettings, onBack }: QuestionScreenProps) {
   const [input, setInput] = useState<QuestionInput>(initial)
-  const readsPdf = available.some((a) => canRead(a.provider, 'application/pdf'))
-  const pdfNotRead = input.file?.type === 'application/pdf' && !readsPdf
-  const accept = readsPdf ? ACCEPTED_TYPES.join(',') : 'image/*'
+  const problem = fileProblem(input.files)
+  const problemText = (p: FileProblem) => {
+    switch (p.kind) {
+      case 'type':
+        return fill(t['question.fileType'], { name: p.name })
+      case 'fileSize':
+        return fill(t['question.fileSize'], { name: p.name, mb: p.mb, max: FILE_LIMITS.fileBytes / 1048576 })
+      case 'totalSize':
+        return fill(t['question.totalSize'], { mb: p.mb, max: FILE_LIMITS.totalBytes / 1048576 })
+      case 'count':
+        return fill(t['question.fileCount'], { max: FILE_LIMITS.count })
+      case 'pages':
+        return fill(t['question.pagesInvalid'], { name: p.name })
+    }
+  }
+  const setFile = (i: number, pages: string) =>
+    setInput({ ...input, files: input.files.map((f, k) => (k === i ? { ...f, pages } : f)) })
   const roles = assignments(available)
   const services = [...new Set([roles.lesson, roles.material].filter((p) => p !== null))].map((p) => PROVIDERS[p].name).join(' + ')
 
@@ -57,22 +71,44 @@ export function QuestionScreen({ strings: t, available, initial, error, onSubmit
         <div className="form-grid">
           <label htmlFor="attachment">{t['question.attach']}</label>
           <div>
-            {input.file ? (
-              <p className="attachment-chip">
-                📎 {input.file.name}{' '}
-                <button type="button" className="link-button inline" onClick={() => setInput({ ...input, file: null })}>
+            {input.files.map(({ file, pages }, i) => (
+              <p className="attachment-chip" key={`${file.name}-${i}`}>
+                📎 {file.name} <span className="field-note">({Math.max(1, Math.round(file.size / 1048576))} MB)</span>
+                {file.type === 'application/pdf' && (
+                  <input
+                    className="pages-input"
+                    type="text"
+                    inputMode="numeric"
+                    aria-label={fill(t['question.pagesOf'], { name: file.name })}
+                    placeholder={t['question.pagesPlaceholder']}
+                    value={pages}
+                    onChange={(e) => setFile(i, e.target.value)}
+                  />
+                )}{' '}
+                <button
+                  type="button"
+                  className="link-button inline"
+                  onClick={() => setInput({ ...input, files: input.files.filter((_, k) => k !== i) })}
+                >
                   {t['question.remove']}
                 </button>
               </p>
-            ) : (
+            ))}
+            {input.files.length < FILE_LIMITS.count && (
               <input
                 id="attachment"
                 type="file"
-                accept={accept}
-                onChange={(e) => setInput({ ...input, file: e.target.files?.[0] ?? null })}
+                multiple
+                accept={ACCEPTED_TYPES.join(',')}
+                onChange={(e) => {
+                  const picked = [...(e.target.files ?? [])].map((file) => ({ file, pages: '' }))
+                  setInput({ ...input, files: [...input.files, ...picked] })
+                  e.target.value = ''
+                }}
               />
             )}
-            {pdfNotRead && <p className="field-note warning">{t['question.attachNoPdf']}</p>}
+            <p className="field-note">{t['question.attachHint']}</p>
+            {problem && <p className="field-note warning">{problemText(problem)}</p>}
           </div>
 
           <label htmlFor="question-language">{t['question.language']}</label>
@@ -115,7 +151,7 @@ export function QuestionScreen({ strings: t, available, initial, error, onSubmit
         {error && <p className="form-error">{error}</p>}
 
         <p>
-          <button type="submit" className="primary-button" disabled={!canSubmit(input) || pdfNotRead}>
+          <button type="submit" className="primary-button" disabled={!canSubmit(input)}>
             {t['question.generate']}
           </button>
           {!canSubmit(input) && <span className="field-note"> {t['question.empty']}</span>}

@@ -15,11 +15,11 @@ export async function openAiComplete(
   fetchFn: FetchLike = fetch,
 ): Promise<CompletionResult> {
   const content: Record<string, unknown>[] = [{ type: 'text', text: req.prompt }]
-  if (req.attachment) {
-    if (!req.attachment.mimeType.startsWith('image/')) {
+  for (const a of req.attachments ?? []) {
+    if (!a.mimeType.startsWith('image/')) {
       throw new AiError('unsupported', `${providerName} non legge i PDF: allega un'immagine o usa Gemini o Claude.`)
     }
-    content.push({ type: 'image_url', image_url: { url: `data:${req.attachment.mimeType};base64,${req.attachment.data}` } })
+    content.push({ type: 'image_url', image_url: { url: `data:${a.mimeType};base64,${a.data}` } })
   }
 
   let response: Response
