@@ -281,21 +281,37 @@ export function snapAll(canvas: HTMLCanvasElement, parts: Part[]): Snap[] {
     const cy = (fy0 + fy1) / 2
     const away = (a: (typeof near)[0]) => Math.hypot(Math.max(a.x0 - cx, 0, cx - a.x1), Math.max(a.y0 - cy, 0, cy - a.y1)) / (FW * 0.03) + gap(a.colour, hint) / 30
     near.sort((a, b) => away(a) - away(b))
-    const seed = near[0]
-    const lh = Math.max(seed.y1 - seed.y0, 6)
-    // poi le lettere accanto dello stesso colore (la scritta può andare a capo)
-    const word = [seed]
-    for (let grew = true; grew; ) {
-      grew = false
-      for (const a of near) {
-        if (word.includes(a) || gap(a.colour, seed.colour) > 14) continue
-        const g = (b: typeof a) => Math.hypot(Math.max(a.x0 - b.x1, b.x0 - a.x1, 0), Math.max(a.y0 - b.y1, b.y0 - a.y1, 0))
-        if (word.some((b) => g(b) < lh * 1.2)) {
-          word.push(a)
-          grew = true
+    // una parola parte da una lettera e prende le lettere accanto dello stesso colore (può andare a capo)
+    const grow = (seed: (typeof near)[0]) => {
+      const lh = Math.max(seed.y1 - seed.y0, 6)
+      const word = [seed]
+      for (let grew = true; grew; ) {
+        grew = false
+        for (const a of near) {
+          if (word.includes(a) || gap(a.colour, seed.colour) > 14) continue
+          const g = (b: typeof a) => Math.hypot(Math.max(a.x0 - b.x1, b.x0 - a.x1, 0), Math.max(a.y0 - b.y1, b.y0 - a.y1, 0))
+          if (word.some((b) => g(b) < lh * 1.2)) {
+            word.push(a)
+            grew = true
+          }
         }
       }
+      return word
     }
+    // sembra testo? almeno tre lettere, quasi tutte della stessa altezza, e vicino al riquadro di Gemini.
+    // I pezzetti di una zona colorata spezzata dalle pieghe del cervello non lo sembrano.
+    const textLike = (word: (typeof near)[0][]) => {
+      if (word.length < 3) return false
+      const hs = word.map((w) => w.y1 - w.y0).sort((a, b) => a - b)
+      const h = hs[Math.floor(hs.length / 2)]
+      if (hs.filter((v) => v >= h * 0.5 && v <= h * 1.7).length < word.length * 0.7) return false
+      const bx = [Math.min(...word.map((w) => w.x0)), Math.min(...word.map((w) => w.y0)), Math.max(...word.map((w) => w.x1)), Math.max(...word.map((w) => w.y1))]
+      const ex = (fx1 - fx0) * 0.5
+      const ey = Math.max(fy1 - fy0, h * 2)
+      return bx[0] < fx1 + ex && fx0 - ex < bx[2] && bx[1] < fy1 + ey && fy0 - ey < bx[3]
+    }
+    const word = near.slice(0, 8).map(grow).find(textLike)
+    if (!word) return fallback
     const cells = word.flatMap((w) => w.c)
     // colore: i pixel più carichi (i bordi delle lettere sono sbiaditi dal bianco)
     const strong = [...cells].sort((a, b) => chroma(fl(b)) - chroma(fl(a))).slice(0, Math.max(3, Math.round(cells.length * 0.4)))
@@ -346,18 +362,20 @@ export function snapAll(canvas: HTMLCanvasElement, parts: Part[]): Snap[] {
   })
   const inPanel = (i: number, k: number) => panelOf[k] < 0 || blob[i] === panelOf[k]
 
-  // 3. ogni pixel colorato va alla scritta di colore simile più vicina, tra quelle del suo disegno:
-  // conta il colore e conta la distanza, così due scritte di colore quasi uguale prendono ciascuna la sua zona
+  // 3. ogni pixel colorato va alla scritta del suo disegno con il colore più simile; se due scritte
+  // hanno colori quasi uguali, a quella più vicina
   const owner = new Int16Array(W * H).fill(-1)
   for (let i = 0; i < W * H; i++) {
     if (chroma(px[i]) < 12 || inLabel(i)) continue
+    // decide il colore; la distanza dalla scritta decide solo tra colori quasi uguali
+    const cand = labels.map((l, k) => (l.colour && inPanel(i, k) ? gap(px[i], l.colour) : Infinity))
+    const d0 = Math.min(...cand)
+    if (d0 > 30) continue
     let best = Infinity
-    labels.forEach((l, k) => {
-      if (!l.colour || !inPanel(i, k)) return
-      const d = gap(px[i], l.colour)
-      if (d > 30) return
-      const cost = d + (120 * fromLabel(i, l.box)) / W
-      if (cost < best) [best, owner[i]] = [cost, k]
+    cand.forEach((d, k) => {
+      if (d > d0 + 8) return
+      const far = fromLabel(i, labels[k].box)
+      if (far < best) [best, owner[i]] = [far, k]
     })
   }
 
@@ -389,13 +407,29 @@ export function snapAll(canvas: HTMLCanvasElement, parts: Part[]): Snap[] {
     const colour = l.colour ? l.rgb : null
     const panel = panelBoxOf(panelOf[k])
     if (l.colour) {
-      const zones = components(W, H, (i) => owner[i] === k).filter((c) => c.length > W * H * 0.0015)
+      // una zona colorata può essere spezzata dalle pieghe del cervello in tanti pezzetti: si uniscono
+      // i pezzi a meno di 3 celle l'uno dall'altro, poi si tengono solo le celle davvero colorate
+      const mineCells = new Uint8Array(W * H)
+      for (let i = 0; i < W * H; i++) if (owner[i] === k) mineCells[i] = 1
+      const grown = new Uint8Array(W * H)
+      for (let i = 0; i < W * H; i++)
+        if (mineCells[i])
+          for (let dy = -3; dy <= 3; dy++)
+            for (let dx = -3; dx <= 3; dx++) {
+              const x = X(i) + dx
+              const y = Y(i) + dy
+              if (x >= 0 && y >= 0 && x < W && y < H) grown[y * W + x] = 1
+            }
+      const zones = components(W, H, (i) => grown[i] === 1)
+        .map((c) => ({ all: c, cells: c.filter((i) => mineCells[i]) }))
+        .filter((z) => z.cells.length > W * H * 0.0015)
       if (zones.length) {
         // nel disegno giusto, la zona più vicina al punto di Gemini (che lì di solito è indicativo),
         // ma una zona minuscola conta meno
-        const score = (z: number[]) => dist(z, gx, gy) / Math.sqrt(z.length / (W * H * 0.0015))
+        const score = (z: (typeof zones)[0]) => dist(z.cells, gx, gy) / Math.sqrt(z.cells.length / (W * H * 0.0015))
         const zone = zones.reduce((a, b) => (score(b) < score(a) ? b : a))
-        return { at: at(middle(zone, W)), how: 'colore' as const, colour, labelBox, panel }
+        const mid = middle(zone.all, W)
+        return { at: at(nearestTo(zone.cells, X(mid), Y(mid))), how: 'colore' as const, colour, labelBox, panel }
       }
       return { at: null, how: null, colour, labelBox, panel }
     }
