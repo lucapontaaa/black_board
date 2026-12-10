@@ -255,6 +255,8 @@ export function snapAll(canvas: HTMLCanvasElement, parts: Part[]): Snap[] {
         const ys = c.map(Y)
         return { c, colour: mean(c), x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs) + 1, y1: Math.max(...ys) + 1 }
       })
+      // lettere davvero colorate: il grigio del cervello vicino alla scritta non conta
+      .filter((a) => chroma(a.colour) >= Math.max(12, chroma(hint) * 0.4))
     if (!near.length) return { colour: null, rgb: '', box: given }
     // la lettera da cui partire: conta soprattutto la posizione (Gemini sbaglia il colore più spesso del posto)
     const cx = (x0 + x1) / 2
@@ -285,15 +287,21 @@ export function snapAll(canvas: HTMLCanvasElement, parts: Part[]): Snap[] {
   const inLabel = (i: number) =>
     labels.some((l) => l.box && X(i) >= l.box[0] - 3 && X(i) <= l.box[2] + 3 && Y(i) >= l.box[1] - 3 && Y(i) <= l.box[3] + 3)
 
-  // 2. ogni pixel colorato va alla scritta di colore più vicino (o a nessuna)
+  // 2. ogni pixel colorato va alla scritta di colore simile più vicina: conta il colore e conta la
+  // distanza, così due scritte di colore quasi uguale prendono ciascuna la zona accanto a sé
+  // (in una tavola con due cervelli, ogni scritta va con il cervello a cui sta vicino)
+  const fromLabel = (i: number, b: number[] | null) =>
+    b ? Math.hypot(Math.max(b[0] - X(i), 0, X(i) - b[2]), Math.max(b[1] - Y(i), 0, Y(i) - b[3])) : 0
   const owner = new Int16Array(W * H).fill(-1)
   for (let i = 0; i < W * H; i++) {
     if (chroma(px[i]) < 12 || inLabel(i)) continue
-    let best = 30
+    let best = Infinity
     labels.forEach((l, k) => {
       if (!l.colour) return
       const d = gap(px[i], l.colour)
-      if (d < best) [best, owner[i]] = [d, k]
+      if (d > 30) return
+      const cost = d + (120 * fromLabel(i, l.box)) / W
+      if (cost < best) [best, owner[i]] = [cost, k]
     })
   }
 
@@ -320,9 +328,10 @@ export function snapAll(canvas: HTMLCanvasElement, parts: Part[]): Snap[] {
     if (l.colour) {
       const zones = components(W, H, (i) => owner[i] === k).filter((c) => c.length > W * H * 0.0015)
       if (zones.length) {
-        // la zona più grande; se ce ne sono altre quasi grandi uguali, quella più vicina al punto di Gemini
+        // tra le zone non troppo piccole, quella più vicina alla scritta
         const big = Math.max(...zones.map((z) => z.length))
-        const zone = zones.filter((z) => z.length >= big * 0.5).reduce((a, b) => (dist(b, gx, gy) < dist(a, gx, gy) ? b : a))
+        const near = (z: number[]) => Math.min(...z.map((c) => fromLabel(c, l.box)))
+        const zone = zones.filter((z) => z.length >= big * 0.3).reduce((a, b) => (near(b) < near(a) ? b : a))
         return { at: at(middle(zone, W)), how: 'colore' as const, colour, labelBox }
       }
     }
