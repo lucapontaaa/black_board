@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="it">
+  <head>
+    <meta charset="UTF-8" />
+    <title>PROVA usa e getta: coordinate delle figure del materiale</title>
+    <!-- PROTOTIPO, da buttare: `npm run dev` e aprire /black_board/prova-figure.html. Non entra nel sito. -->
+    <style>
+      body { font: 15px system-ui, sans-serif; margin: 24px; background: #f7f6f2; color: #1f1f1f; }
+      .banner { background: #fff3c4; border: 1px solid #e0c86a; padding: 8px 12px; border-radius: 8px; }
+      fieldset { border: 1px solid #d8d4c8; border-radius: 10px; margin: 16px 0; background: #fff; }
+      label { margin-right: 14px; }
+      .page { margin: 24px 0; background: #fff; border: 1px solid #d8d4c8; border-radius: 10px; padding: 12px; }
+      .figure { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; margin: 14px 0; border-top: 1px solid #eee; padding-top: 12px; }
+      .stage { position: relative; }
+      .stage img { width: 100%; display: block; }
+      .stage svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+      .parts li { margin: 4px 0; }
+      .parts button { margin-left: 6px; }
+      .ok { color: #1a7f37; font-weight: 600; } .ko { color: #c62828; font-weight: 600; }
+      #score { font-size: 1.2rem; font-weight: 700; }
+      pre { white-space: pre-wrap; font-size: 12px; background: #f4f4f4; padding: 8px; max-height: 200px; overflow: auto; }
+    </style>
+  </head>
+  <body>
+    <p class="banner">PROVA usa e getta per <b>Prova: coordinate delle figure del materiale</b>. La chiave resta solo in questa pagina (niente salvataggi): chiudendola si perde tutto.</p>
+    <fieldset>
+      <label>Chiave Gemini <input id="key" type="password" size="40" autocomplete="off" /></label>
+      <label>Modello <select id="model"></select></label><br /><br />
+      <label>PDF o foto <input id="file" type="file" accept="application/pdf,image/*" /></label>
+      <label>Pagine <input id="pages" placeholder="per esempio 3-8" size="10" /></label>
+      <button id="go">Trova figure e punti</button>
+      <p id="status"></p>
+      <p id="score"></p>
+    </fieldset>
+    <div id="out"></div>
+    <script type="module" src="/src/material/prototype/figure-coords.prototype.ts"></script>
+  </body>
+</html>
