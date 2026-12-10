@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } fro
 import { Board } from '../board/index.ts'
 import type { PlayableLesson } from '../format/index.ts'
 import { Player, type PlayerMode, type PlayerState } from '../player/index.ts'
+import { voicesForTutor, type Tutor } from '../tutors/index.ts'
 import { WebSpeaker, rankVoices, shouldSuggestPremium } from '../voice/index.ts'
 
 export interface LessonPlayer {
@@ -29,24 +30,26 @@ export function useLessonPlayer(
   svgRef: RefObject<SVGSVGElement | null>,
   lesson: PlayableLesson,
   lang: string,
+  tutor: Tutor,
   socratic = false,
 ): LessonPlayer {
   const speaker = useMemo(() => new WebSpeaker(), [])
   const playerRef = useRef<Player | null>(null)
   const [state, setState] = useState<PlayerState | null>(null)
-  const [voices, setVoices] = useState<SpeechSynthesisVoice[]>(() => rankVoices(speaker.voices(), lang))
+  const voicesFor = useCallback(() => voicesForTutor(tutor, rankVoices(speaker.voices(), lang), lang), [tutor, speaker, lang])
+  const [voices, setVoices] = useState<SpeechSynthesisVoice[]>(voicesFor)
   const [voiceName, setVoiceName] = useState(() => voices[0]?.name ?? '')
 
   // le voci di sistema arrivano in ritardo in alcuni browser
   useEffect(() => {
     const refresh = () => {
-      const ranked = rankVoices(speaker.voices(), lang)
+      const ranked = voicesFor()
       setVoices(ranked)
       setVoiceName((current) => (ranked.some((v) => v.name === current) ? current : (ranked[0]?.name ?? '')))
     }
     refresh()
     return speaker.onVoicesChanged(refresh)
-  }, [speaker, lang])
+  }, [speaker, voicesFor])
 
   const selectedVoice = voices.find((v) => v.name === voiceName) ?? null
   const voiceRef = useRef(selectedVoice)
@@ -64,6 +67,7 @@ export function useLessonPlayer(
       speaker,
       lang,
       voice: voiceRef.current,
+      rate: tutor.rate,
       socratic: socraticRef.current,
       onState: setState,
     })
@@ -74,7 +78,7 @@ export function useLessonPlayer(
       board.clear()
       playerRef.current = null
     }
-  }, [svgRef, lesson, lang, speaker])
+  }, [svgRef, lesson, lang, speaker, tutor.rate])
 
   useEffect(() => {
     playerRef.current?.setVoice(lang, selectedVoice)
@@ -109,7 +113,7 @@ export function useLessonPlayer(
     },
     say: (text) => {
       void speaker.cancel().then(() =>
-        speaker.speak(text, { lang, voice: voiceRef.current }, { onBoundary: () => undefined, onEnd: () => undefined }),
+        speaker.speak(text, { lang, voice: voiceRef.current, rate: tutor.rate }, { onBoundary: () => undefined, onEnd: () => undefined }),
       )
     },
   }

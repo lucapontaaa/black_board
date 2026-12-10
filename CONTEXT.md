@@ -24,7 +24,12 @@ Tra parentesi il nome usato nel codice.
 
 **Fonte** (`Attribution`): autore, licenza e link dell'immagine da cui è ricavata una Figura; si mostra quando la Figura è sulla Lavagna.
 
-**Tutor** (`Tutor`): un personaggio che spiega: nome, voce e stile di insegnamento.
+**Tutor** (`Tutor`): uno dei personaggi predefiniti che spiegano (Marta, Leo, Sara): nome, stile di insegnamento e voci preferite. Lo Studente lo sceglie per una Lezione, e la Lezione lo ricorda.
+_Da evitare_: avatar, assistente
+
+**Stile di insegnamento** (`TeachingStyle`): il modo di spiegare di un Tutor (rigoroso, intuitivo, essenziale). Vale per tutto ciò che il Tutor dice, non per il Ripasso.
+
+**Parlato** (`Speech`): ciò che il Tutor dice in un Passo, scritto per essere ascoltato: frasi scorrevoli, senza simboli né elenchi, numeri e formule come si pronunciano.
 
 **Modalità continua** (`ContinuousMode`): il Tutor spiega tutta la Lezione di seguito; lo Studente può interromperlo scrivendo.
 _Da evitare_: modalità video, autoplay

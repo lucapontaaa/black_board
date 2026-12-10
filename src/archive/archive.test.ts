@@ -27,6 +27,13 @@ describe('file di lezione', () => {
     expect(back.id).not.toBe(original.id)
   })
 
+  it('il Tutor viaggia nel file; un Tutor sconosciuto si ignora', () => {
+    expect(importLesson(exportLesson(record({ tutor: 'leo' }), false)).tutor).toBe('leo')
+    const file = JSON.parse(exportLesson(record(), false)) as Record<string, unknown>
+    expect(file.tutor).toBeUndefined()
+    expect(importLesson(JSON.stringify({ ...file, tutor: 'gandalf' })).tutor).toBeUndefined()
+  })
+
   it('il ripasso viaggia nel file, con l’ultimo punteggio', () => {
     const review = { ...SAMPLE_REVIEW, progress: { score: { correct: 3, total: 4, at: 99 }, unknownCards: [1, 4] } }
     const back = importLesson(exportLesson(record({ review }), false))

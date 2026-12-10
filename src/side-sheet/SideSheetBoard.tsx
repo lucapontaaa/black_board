@@ -5,19 +5,22 @@ import type { PlayableLesson } from '../format/index.ts'
 import { useLessonPlayer } from '../lesson-screen/useLessonPlayer.ts'
 import { captionParts, mainAction } from '../lesson-screen/view.ts'
 import { fill, type Strings } from '../strings.ts'
+import { tutorById, type Tutor } from '../tutors/index.ts'
 
 export interface SideSheetBoardProps {
   sheet: PlayableLesson
   lang: string
+  /** Il Tutor della lezione: il Foglio volante parla con la sua voce. */
+  tutor?: Tutor
   strings: Strings
   /** Titolo del passo da cui ripartirà la lezione. */
   resumeTitle: string
   onClose: () => void
 }
 
-export function SideSheetBoard({ sheet, lang, strings: t, resumeTitle, onClose }: SideSheetBoardProps) {
+export function SideSheetBoard({ sheet, lang, tutor, strings: t, resumeTitle, onClose }: SideSheetBoardProps) {
   const svgRef = useRef<SVGSVGElement>(null)
-  const p = useLessonPlayer(svgRef, sheet, lang)
+  const p = useLessonPlayer(svgRef, sheet, lang, tutor ?? tutorById(undefined))
   const state = p.state
   const step = state && state.step >= 0 ? sheet.steps[state.step] : null
   const action = state ? mainAction(state) : 'none'

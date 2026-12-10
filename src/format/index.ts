@@ -1,6 +1,6 @@
 export * from './lesson.ts'
 export { LESSON_SCHEMA } from './schema.ts'
-export { systemPrompt } from './prompt.ts'
+export { SPOKEN_RULES, systemPrompt } from './prompt.ts'
 export { LessonFormatError, parseLesson, parseLessonText } from './parse.ts'
 export {
   DENSITY,

@@ -16,6 +16,7 @@ import { languageByCode } from './settings/languages.ts'
 import { availableProviders, isReady, loadSettings, saveSettings, type Settings } from './settings/settings.ts'
 import { STRINGS, fill, type UiLanguage } from './strings.ts'
 import { FigureSourcesScreen } from './figures-screen/FigureSourcesScreen.tsx'
+import { tutorById, type TutorId } from './tutors/index.ts'
 
 type Screen =
   | { name: 'home' }
@@ -33,6 +34,7 @@ type Screen =
 interface GenerationRequest {
   question: string
   languageCode: string
+  tutor: TutorId
   attachment?: Attachment
   /** "Rispiegamelo in un altro modo": la Lezione da non ripetere. */
   differentFrom?: PlayableLesson
@@ -62,7 +64,12 @@ export default function App({ lang = 'it' }: { lang?: UiLanguage }) {
   const t = STRINGS[lang]
   const [screen, setScreen] = useState<Screen>({ name: 'home' })
   const [settings, setSettings] = useState<Settings>(() => loadSettings())
-  const [question, setQuestion] = useState<QuestionInput>(() => ({ question: '', file: null, languageCode: settings.lessonLanguage }))
+  const [question, setQuestion] = useState<QuestionInput>(() => ({
+    question: '',
+    file: null,
+    languageCode: settings.lessonLanguage,
+    tutor: settings.tutor,
+  }))
   const abortRef = useRef<AbortController | null>(null)
   const lastRequestRef = useRef<GenerationRequest | null>(null)
   const sampleRef = useRef<LessonRecord>(sampleRecord())
@@ -133,7 +140,7 @@ export default function App({ lang = 'it' }: { lang?: UiLanguage }) {
     saveSettings(next)
   }
 
-  const evaluatorFor = (lesson: PlayableLesson, langCode: string) => {
+  const evaluatorFor = (lesson: PlayableLesson, langCode: string, tutor: TutorId) => {
     if (!isReady(settings)) return undefined
     const ai = createRouter(availableProviders(settings))
     return async (stepIndex: number, answer: string, attempt: 1 | 2) => {
@@ -148,17 +155,24 @@ export default function App({ lang = 'it' }: { lang?: UiLanguage }) {
         answer,
         attempt,
         language: languageByCode(langCode).name,
+        tutorStyle: tutorById(tutor).style,
       })
       return result.value
     }
   }
 
-  const explainerFor = (lesson: PlayableLesson, langCode: string) => {
+  const explainerFor = (lesson: PlayableLesson, langCode: string, tutor: TutorId) => {
     if (!isReady(settings)) return undefined
     const ai = createRouter(availableProviders(settings))
     return async (stepIndex: number, message: string, signal: AbortSignal) => {
       const result = await ai.sideSheet(
-        { lesson: outlineOf(lesson), stepIndex, message: message.trim() || '(the student did not say more)', language: languageByCode(langCode).name },
+        {
+          lesson: outlineOf(lesson),
+          stepIndex,
+          message: message.trim() || '(the student did not say more)',
+          language: languageByCode(langCode).name,
+          tutorStyle: tutorById(tutor).style,
+        },
         { signal },
       )
       return { sheet: toPlayable(result.value.lesson).lesson, resumeFromStep: result.value.resumeFromStep }
@@ -176,15 +190,17 @@ export default function App({ lang = 'it' }: { lang?: UiLanguage }) {
       // un Allegato non valido si corregge nella schermata della Domanda
       return setScreen({ name: 'question', error: errorText(error) })
     }
-    await produce({ question: input.question, languageCode: input.languageCode, attachment })
+    if (input.tutor !== settings.tutor) updateSettings({ ...settings, tutor: input.tutor })
+    await produce({ question: input.question, languageCode: input.languageCode, tutor: input.tutor, attachment })
   }
 
-  /** "Rispiegamelo in un altro modo": stessa Domanda e stesso Allegato, un altro approccio. */
-  const reexplain = (record: LessonRecord, lesson: PlayableLesson) => {
+  /** "Rispiegamelo in un altro modo": stessa Domanda e stesso Allegato, un altro approccio (e di solito un altro Tutor). */
+  const reexplain = (record: LessonRecord, lesson: PlayableLesson, tutor: TutorId) => {
     copyIfClass(record)
     void produce({
       question: record.question || lesson.title,
       languageCode: record.language,
+      tutor,
       attachment: record.attachment ?? undefined,
       differentFrom: lesson,
     })
@@ -201,6 +217,7 @@ export default function App({ lang = 'it' }: { lang?: UiLanguage }) {
         {
           question: request.question,
           language: languageByCode(request.languageCode).name,
+          tutorStyle: tutorById(request.tutor).style,
           attachment: request.attachment,
           differentFrom: request.differentFrom ? outlineOf(request.differentFrom) : undefined,
         },
@@ -220,6 +237,7 @@ export default function App({ lang = 'it' }: { lang?: UiLanguage }) {
         provider: result.provider,
         model: result.model,
         attachment: request.attachment ?? null,
+        tutor: request.tutor,
         review: null,
       }
       const notice = await store.put(record).then(
@@ -369,15 +387,16 @@ export default function App({ lang = 'it' }: { lang?: UiLanguage }) {
           key={`${screen.record.id}-${screen.startAtStep ?? ''}`}
           lesson={screen.lesson}
           lang={screen.record.language}
+          tutor={tutorById(screen.record.tutor)}
           strings={t}
           notice={screen.notice}
           startAtStep={screen.startAtStep}
           onReview={() => void openReview(screen.record, screen.lesson)}
-          onReexplain={isReady(settings) ? () => reexplain(screen.record, screen.lesson) : undefined}
+          onReexplain={isReady(settings) ? (tutor) => reexplain(screen.record, screen.lesson, tutor) : undefined}
           socratic={settings.socratic}
           onSocraticChange={(socratic) => updateSettings({ ...settings, socratic })}
-          evaluate={evaluatorFor(screen.lesson, screen.record.language)}
-          explain={explainerFor(screen.lesson, screen.record.language)}
+          evaluate={evaluatorFor(screen.lesson, screen.record.language, tutorById(screen.record.tutor).id)}
+          explain={explainerFor(screen.lesson, screen.record.language, tutorById(screen.record.tutor).id)}
           onBack={() => setScreen({ name: 'home' })}
         />
       )

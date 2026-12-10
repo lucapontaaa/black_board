@@ -1,6 +1,6 @@
 // Prompt e schemi delle richieste brevi: valutare una risposta socratica, preparare un Foglio volante.
 import { LESSON_SCHEMA } from '../format/schema.ts'
-import { systemPrompt } from '../format/prompt.ts'
+import { SPOKEN_RULES, systemPrompt } from '../format/prompt.ts'
 
 /** Riassunto della lezione da dare al modello come contesto. */
 export interface LessonOutline {
@@ -38,6 +38,8 @@ export interface EvaluationInput {
   /** 1 per la prima risposta, 2 per la seconda. */
   attempt: number
   language: string
+  /** Stile di insegnamento del Tutor. */
+  tutorStyle?: string
 }
 
 export function evaluationPrompts(input: EvaluationInput) {
@@ -49,7 +51,8 @@ Judge the answer against the expected answer, focusing on the concept, not on th
 On a "partial" or "wrong" FIRST attempt, never give the solution: give the hint in your own words.
 On a "partial" or "wrong" SECOND attempt, explain the solution clearly and kindly.
 If the answer shows a misunderstanding of an earlier step of the lesson, set "resumeFromStep" to that step's number; otherwise 0.
-Speak directly to the student, in ${input.language}, in at most three short sentences.`
+Speak directly to the student, in ${input.language}, in at most three short sentences.
+${input.tutorStyle ? `\nYOUR CHARACTER: ${input.tutorStyle}\n` : ''}${SPOKEN_RULES}`
   const prompt = `LESSON: ${input.lesson.title}
 ${outline(input.lesson)}
 
@@ -111,10 +114,12 @@ export interface SideSheetInput {
   /** Cosa non torna, con le parole dello Studente. */
   message: string
   language: string
+  /** Stile di insegnamento del Tutor. */
+  tutorStyle?: string
 }
 
 export function sideSheetPrompts(input: SideSheetInput) {
-  const system = `${systemPrompt(input.language)}
+  const system = `${systemPrompt(input.language, input.tutorStyle)}
 
 SIDE SHEET (this request is not a full lesson)
 - The student did not understand a step of a lesson and told you why. Prepare a SIDE SHEET: a mini-lesson of 1 to 3 steps, drawn on a fresh small board, that explains the same point in a DIFFERENT way (another example, an analogy, a simpler diagram) and answers exactly the student's doubt.
