@@ -236,35 +236,50 @@ export function snapAll(canvas: HTMLCanvasElement, parts: Part[]): Snap[] {
   const Y = (c: number) => Math.floor(c / W)
   const toGrid = (b: Box) => [(b[1] / 1000) * W, (b[0] / 1000) * H, (b[3] / 1000) * W, (b[2] / 1000) * H] // x0 y0 x1 y1
   const toBox = (b: number[]): Box => [Math.round((1000 * b[1]) / H), Math.round((1000 * b[0]) / W), Math.round((1000 * b[3]) / H), Math.round((1000 * b[2]) / W)]
-  const letter = W * H * 0.004 // una lettera è più piccola di così; una zona del disegno è più grande
-  const mean = (cells: number[]): Lab => [0, 1, 2].map((k) => cells.reduce((s, c) => s + px[c][k], 0) / cells.length) as Lab
 
-  // 1. le lettere della scritta: colore misurato e riquadro vero
+  // 1. le lettere della scritta: colore misurato e riquadro vero. Si cercano sull'immagine a piena
+  // risoluzione: rimpicciolite, le scritte piccole sopra il cervello si sfaldano o si fondono con le zone.
+  const FW = canvas.width
+  const FH = canvas.height
+  const k = W / FW
+  const flab = new Float32Array(FW * FH * 3)
+  for (let i = 0; i < FW * FH; i++) flab.set(lab(full[4 * i], full[4 * i + 1], full[4 * i + 2]), 3 * i)
+  const fl = (i: number): Lab => [flab[3 * i], flab[3 * i + 1], flab[3 * i + 2]]
+  const fmean = (cells: number[]): Lab => [0, 1, 2].map((j) => cells.reduce((s, c) => s + flab[3 * c + j], 0) / cells.length) as Lab
+  const hexOf = (rgb: number[]) => '#' + rgb.map((v) => Math.round(v).toString(16).padStart(2, '0')).join('')
+  const fletter = FW * FH * 0.004
+
   const labels = parts.map((p) => {
     const hex = p.labelColor.match(/^#?([0-9a-f]{6})$/i)?.[1]
-    const hint = hex ? lab(parseInt(hex.slice(0, 2), 16), parseInt(hex.slice(2, 4), 16), parseInt(hex.slice(4, 6), 16)) : null
+    const hintRgb = hex ? [0, 2, 4].map((j) => parseInt(hex.slice(j, j + 2), 16)) : null
+    const hint = hintRgb ? lab(hintRgb[0], hintRgb[1], hintRgb[2]) : null
     const [x0, y0, x1, y1] = toGrid(p.labelBox)
     const given = x1 > x0 ? [x0, y0, x1, y1] : null
-    if (!hint || chroma(hint) < 10 || !given) return { colour: null as Lab | null, rgb: '', box: given }
-    // si cerca intorno al riquadro del modello, che può essere spostato
-    const m = Math.max((x1 - x0) * 1.5, (y1 - y0) * 3, W * 0.15)
-    const near = components(W, H, (i) => chroma(px[i]) > 8 && px[i][0] < 95 && gap(px[i], hint) < 70, [x0 - m, y0 - m, x1 + m, y1 + m])
-      .filter((c) => c.length < letter && c.length > 2)
+    // scritta grigia o nera: nessun colore (il solco sarà una linea nera)
+    if (!hint || chroma(hint) < 10) return { colour: null as Lab | null, rgb: '', box: given, found: null as number[] | null }
+    // se le lettere non si trovano, vale il colore detto da Gemini
+    const fallback = { colour: hint, rgb: hexOf(hintRgb!), box: given, found: null as number[] | null }
+    if (!given) return fallback
+    // si cerca intorno al riquadro del modello, che può essere spostato (coordinate a piena risoluzione)
+    const [fx0, fy0, fx1, fy1] = given.map((v) => v / k)
+    const m = Math.max((fx1 - fx0) * 1.5, (fy1 - fy0) * 3, FW * 0.15)
+    const near = components(FW, FH, (i) => chroma(fl(i)) > 8 && fl(i)[0] < 95 && gap(fl(i), hint) < 70, [fx0 - m, fy0 - m, fx1 + m, fy1 + m])
+      .filter((c) => c.length < fletter && c.length > 6)
       .map((c) => {
-        const xs = c.map(X)
-        const ys = c.map(Y)
-        return { c, colour: mean(c), x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs) + 1, y1: Math.max(...ys) + 1 }
+        const xs = c.map((i) => i % FW)
+        const ys = c.map((i) => Math.floor(i / FW))
+        return { c, colour: fmean(c), x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs) + 1, y1: Math.max(...ys) + 1 }
       })
       // lettere davvero colorate: il grigio del cervello vicino alla scritta non conta
       .filter((a) => chroma(a.colour) >= Math.max(12, chroma(hint) * 0.4))
-    if (!near.length) return { colour: null, rgb: '', box: given }
+    if (!near.length) return fallback
     // la lettera da cui partire: conta soprattutto la posizione (Gemini sbaglia il colore più spesso del posto)
-    const cx = (x0 + x1) / 2
-    const cy = (y0 + y1) / 2
-    const away = (a: (typeof near)[0]) => Math.hypot(Math.max(a.x0 - cx, 0, cx - a.x1), Math.max(a.y0 - cy, 0, cy - a.y1)) / (W * 0.03) + gap(a.colour, hint) / 30
+    const cx = (fx0 + fx1) / 2
+    const cy = (fy0 + fy1) / 2
+    const away = (a: (typeof near)[0]) => Math.hypot(Math.max(a.x0 - cx, 0, cx - a.x1), Math.max(a.y0 - cy, 0, cy - a.y1)) / (FW * 0.03) + gap(a.colour, hint) / 30
     near.sort((a, b) => away(a) - away(b))
     const seed = near[0]
-    const lh = Math.max(seed.y1 - seed.y0, 4)
+    const lh = Math.max(seed.y1 - seed.y0, 6)
     // poi le lettere accanto dello stesso colore (la scritta può andare a capo)
     const word = [seed]
     for (let grew = true; grew; ) {
@@ -280,10 +295,27 @@ export function snapAll(canvas: HTMLCanvasElement, parts: Part[]): Snap[] {
     }
     const cells = word.flatMap((w) => w.c)
     // colore: i pixel più carichi (i bordi delle lettere sono sbiaditi dal bianco)
-    const strong = [...cells].sort((a, b) => chroma(px[b]) - chroma(px[a])).slice(0, Math.max(3, Math.round(cells.length * 0.4)))
-    const rgb = '#' + [0, 1, 2].map((k) => Math.round(strong.reduce((s, c) => s + data[4 * c + k], 0) / strong.length).toString(16).padStart(2, '0')).join('')
-    return { colour: mean(strong), rgb, box: [Math.min(...word.map((w) => w.x0)), Math.min(...word.map((w) => w.y0)), Math.max(...word.map((w) => w.x1)), Math.max(...word.map((w) => w.y1))] }
+    const strong = [...cells].sort((a, b) => chroma(fl(b)) - chroma(fl(a))).slice(0, Math.max(3, Math.round(cells.length * 0.4)))
+    const rgb = hexOf([0, 1, 2].map((j) => strong.reduce((s, c) => s + full[4 * c + j], 0) / strong.length))
+    const found = [Math.min(...word.map((w) => w.x0)), Math.min(...word.map((w) => w.y0)), Math.max(...word.map((w) => w.x1)), Math.max(...word.map((w) => w.y1))]
+    return { colour: fmean(strong), rgb, box: found.map((v) => v * k), found }
   })
+  // due scritte non possono essere le stesse lettere: le tiene quella il cui riquadro di Gemini è più
+  // vicino; l'altra torna al colore e al riquadro di Gemini
+  const centre = (b: number[]) => [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2]
+  const overlap = (a: number[], b: number[]) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3]
+  labels.forEach((a, i) =>
+    labels.forEach((b, j) => {
+      if (i >= j || !a.found || !b.found || !overlap(a.found, b.found)) return
+      const giv = (n: number) => toGrid(parts[n].labelBox)
+      const d = (n: number, l: typeof a) => Math.hypot(centre(giv(n))[0] - centre(l.box!)[0], centre(giv(n))[1] - centre(l.box!)[1])
+      const [loserIdx] = d(i, a) <= d(j, b) ? [j] : [i]
+      const p = parts[loserIdx]
+      const hex = p.labelColor.replace('#', '')
+      const rgb = [0, 2, 4].map((q) => parseInt(hex.slice(q, q + 2), 16))
+      labels[loserIdx] = { colour: lab(rgb[0], rgb[1], rgb[2]), rgb: hexOf(rgb), box: giv(loserIdx), found: null }
+    }),
+  )
   const inLabel = (i: number) =>
     labels.some((l) => l.box && X(i) >= l.box[0] - 3 && X(i) <= l.box[2] + 3 && Y(i) >= l.box[1] - 3 && Y(i) <= l.box[3] + 3)
 
@@ -329,13 +361,14 @@ export function snapAll(canvas: HTMLCanvasElement, parts: Part[]): Snap[] {
       const zones = components(W, H, (i) => owner[i] === k).filter((c) => c.length > W * H * 0.0015)
       if (zones.length) {
         // tra le zone non troppo piccole, quella più vicina alla scritta
-        const big = Math.max(...zones.map((z) => z.length))
-        const near = (z: number[]) => Math.min(...z.map((c) => fromLabel(c, l.box)))
-        const zone = zones.filter((z) => z.length >= big * 0.3).reduce((a, b) => (near(b) < near(a) ? b : a))
+        // conta la grandezza e soprattutto la vicinanza alla scritta
+        const score = (z: number[]) => z.length / (1 + (Math.min(...z.map((c) => fromLabel(c, l.box))) / (W * 0.08)) ** 2)
+        const zone = zones.reduce((a, b) => (score(b) > score(a) ? b : a))
         return { at: at(middle(zone, W)), how: 'colore' as const, colour, labelBox }
       }
     }
-    if (isLine(p) && lines.length) {
+    // la linea nera solo per i solchi con la scritta grigia: quelli con la scritta colorata sono zone colorate
+    if (!l.colour && isLine(p) && lines.length) {
       const line = lines.reduce((a, b) => (dist(b, gx, gy) < dist(a, gx, gy) ? b : a))
       if (dist(line, gx, gy) < Math.max(W, H) * 0.2) {
         // il mezzo della linea: il suo pixel più vicino al baricentro
