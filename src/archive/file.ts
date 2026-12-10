@@ -122,6 +122,35 @@ export function importLesson(content: string, now = Date.now()): LessonRecord {
   }
 }
 
+/** Esito dell'importazione di più file insieme. */
+export interface ImportResult {
+  imported: LessonRecord[]
+  /** Lezioni che erano già in "Le mie lezioni" o ripetute tra i file scelti. */
+  alreadyThere: LessonRecord[]
+  failed: { name: string; error: string }[]
+}
+
+/** Legge più file di lezione; salta quelle già presenti e i doppioni tra i file stessi. */
+export function importLessons(
+  files: readonly { name: string; content: string }[],
+  existing: readonly Pick<LessonRecord, 'question' | 'lesson'>[],
+  now = Date.now(),
+): ImportResult {
+  const result: ImportResult = { imported: [], alreadyThere: [], failed: [] }
+  for (const file of files) {
+    let record: LessonRecord
+    try {
+      record = importLesson(file.content, now)
+    } catch (error) {
+      result.failed.push({ name: file.name, error: error instanceof Error ? error.message : String(error) })
+      continue
+    }
+    if ([...existing, ...result.imported].some((r) => sameLesson(r, record))) result.alreadyThere.push(record)
+    else result.imported.push(record)
+  }
+  return result
+}
+
 /** Dimensione degli Allegati in byte, dal base64. */
 export function attachmentBytes(record: Pick<LessonRecord, 'attachments'>): number {
   return record.attachments.reduce((n, a) => n + Math.floor((a.data.length * 3) / 4) - (a.data.endsWith('==') ? 2 : a.data.endsWith('=') ? 1 : 0), 0)

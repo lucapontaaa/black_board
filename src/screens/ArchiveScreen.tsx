@@ -1,6 +1,6 @@
 // "Le mie lezioni": lezioni salvate nel browser, da riaprire, esportare, importare o eliminare.
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { attachmentBytes, exportLesson, fileName, FILE_EXTENSION, importLesson, sameLesson, type LessonRecord, type LessonStore } from '../archive/index.ts'
+import { attachmentBytes, exportLesson, fileName, FILE_EXTENSION, importLessons, type LessonRecord, type LessonStore } from '../archive/index.ts'
 import type { Subject } from '../catalog/catalog.ts'
 import { forClass, proposeUrl } from '../catalog/repo.ts'
 import { languageByCode } from '../settings/languages.ts'
@@ -48,16 +48,22 @@ export function ArchiveScreen({ strings: t, store, onOpen, onReview, subjects = 
     void refresh()
   }, [refresh])
 
-  const importFile = async (file: File) => {
+  const importFiles = async (files: File[]) => {
     try {
-      const record = importLesson(await file.text())
-      if ((records ?? (await store.list())).some((r) => sameLesson(r, record))) {
-        setMessage({ text: fill(t['archive.alreadyThere'], { title: record.lesson.title }), error: false })
+      const contents = await Promise.all(files.map(async (f) => ({ name: f.name, content: await f.text() })))
+      const { imported, alreadyThere, failed } = importLessons(contents, records ?? (await store.list()))
+      for (const record of imported) await store.put(record)
+      if (imported.length > 0) await refresh()
+      if (files.length === 1) {
+        if (failed.length > 0) setMessage({ text: failed[0].error, error: true })
+        else if (alreadyThere.length > 0) setMessage({ text: fill(t['archive.alreadyThere'], { title: alreadyThere[0].lesson.title }), error: false })
+        else setMessage({ text: fill(t['archive.imported'], { title: imported[0].lesson.title }), error: false })
         return
       }
-      await store.put(record)
-      setMessage({ text: fill(t['archive.imported'], { title: record.lesson.title }), error: false })
-      await refresh()
+      const parts = [fill(t['archive.importedMany'], { count: imported.length, total: files.length })]
+      if (alreadyThere.length > 0) parts.push(fill(t['archive.alreadyThereMany'], { count: alreadyThere.length }))
+      if (failed.length > 0) parts.push(fill(t['archive.importFailed'], { names: failed.map((f) => f.name).join(', ') }))
+      setMessage({ text: parts.join(' '), error: failed.length > 0 })
     } catch (error) {
       setMessage({ text: error instanceof Error ? error.message : String(error), error: true })
     }
@@ -78,11 +84,12 @@ export function ArchiveScreen({ strings: t, store, onOpen, onReview, subjects = 
           ref={fileRef}
           type="file"
           accept={`${FILE_EXTENSION},.json,application/json`}
+          multiple
           hidden
           onChange={(e) => {
-            const file = e.target.files?.[0]
+            const files = [...(e.target.files ?? [])]
             e.target.value = ''
-            if (file) void importFile(file)
+            if (files.length > 0) void importFiles(files)
           }}
         />
       </p>

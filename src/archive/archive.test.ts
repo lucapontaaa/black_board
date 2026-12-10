@@ -2,7 +2,7 @@ import { IDBFactory } from 'fake-indexeddb'
 import { describe, expect, it } from 'vitest'
 import { FORMAT_VERSION, SAMPLE_LESSON } from '../format/index.ts'
 import { SAMPLE_REVIEW } from '../review/index.ts'
-import { attachmentBytes, exportLesson, fileName, importLesson, LessonFileError, sameLesson } from './file.ts'
+import { attachmentBytes, exportLesson, fileName, importLesson, importLessons, LessonFileError, sameLesson } from './file.ts'
 import type { LessonRecord } from './record.ts'
 import { IndexedDbStore, MemoryStore } from './store.ts'
 
@@ -119,5 +119,37 @@ describe('stessa lezione', () => {
     const original = record()
     expect(sameLesson(original, importLesson(exportLesson(original, false)))).toBe(true)
     expect(sameLesson(original, { ...original, question: 'Un’altra domanda?' })).toBe(false)
+  })
+})
+
+describe('importare più file insieme', () => {
+  const other = () => record({ question: 'Che cos’è la sinapsi?' })
+  it('importa tutti i file validi', () => {
+    const files = [record(), other()].map((r, i) => ({ name: `f${i}.blackboard.json`, content: exportLesson(r, false) }))
+    const { imported, alreadyThere, failed } = importLessons(files, [], 7000)
+    expect(imported.map((r) => r.question)).toEqual([record().question, other().question])
+    expect(imported.every((r) => r.savedAt === 7000)).toBe(true)
+    expect(alreadyThere).toEqual([])
+    expect(failed).toEqual([])
+  })
+  it('salta le lezioni già presenti e i doppioni tra i file scelti', () => {
+    const content = exportLesson(record(), false)
+    const files = [
+      { name: 'a.blackboard.json', content },
+      { name: 'b.blackboard.json', content },
+      { name: 'c.blackboard.json', content: exportLesson(other(), false) },
+    ]
+    const result = importLessons(files, [other()])
+    expect(result.imported.map((r) => r.question)).toEqual([record().question])
+    expect(result.alreadyThere).toHaveLength(2)
+  })
+  it('un file non valido non ferma gli altri', () => {
+    const files = [
+      { name: 'rotto.json', content: 'ciao' },
+      { name: 'buono.blackboard.json', content: exportLesson(record(), false) },
+    ]
+    const { imported, failed } = importLessons(files, [])
+    expect(imported).toHaveLength(1)
+    expect(failed).toEqual([{ name: 'rotto.json', error: expect.stringMatching(/JSON/) }])
   })
 })
