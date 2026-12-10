@@ -1,5 +1,5 @@
 /// <reference types="vitest/config" />
-import { readFileSync, readdirSync, statSync } from 'node:fs'
+import { readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import react from '@vitejs/plugin-react'
 import { defineConfig, type Plugin } from 'vite'
@@ -56,10 +56,34 @@ function classCatalog(): Plugin {
   }
 }
 
+/** Solo sviluppo: lo strumento delle figure (figure-tool.html) salva qui i file della Libreria. */
+function figureToolSave(): Plugin {
+  return {
+    name: 'figure-tool-save',
+    apply: 'serve',
+    configureServer(server) {
+      server.middlewares.use('/__figures/save', (req, res) => {
+        let body = ''
+        req.on('data', (chunk) => (body += chunk))
+        req.on('end', () => {
+          const { id, content } = JSON.parse(body) as { id: string; content: string }
+          if (req.method !== 'POST' || !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(id)) {
+            res.statusCode = 400
+            return res.end('id non valido')
+          }
+          JSON.parse(content) // deve essere JSON valido
+          writeFileSync(join(import.meta.dirname, 'src/figures/library', `${id}.json`), content)
+          res.end('ok')
+        })
+      })
+    },
+  }
+}
+
 // Il sito è pubblicato su https://lucapontaaa.github.io/black_board/
 export default defineConfig({
   base: '/black_board/',
-  plugins: [react(), classCatalog()],
+  plugins: [react(), classCatalog(), figureToolSave()],
   test: {
     include: ['src/**/*.test.{ts,tsx}'],
   },
