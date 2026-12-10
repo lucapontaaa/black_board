@@ -1,26 +1,37 @@
 # black_board
 
-Un tutor alla lavagna per studiare insieme: fai una domanda (o carica appunti, PDF, foto) e il tutor ti spiega l'argomento disegnando passo passo su una lavagna in stile pennarello, parlando nella tua lingua. Puoi interromperlo, farti guidare col metodo socratico e ripassare con appunti e quiz.
+A whiteboard tutor for studying together. Ask a question (or upload notes, PDFs, photos) and the tutor explains the topic by drawing step by step on a marker-style whiteboard, speaking your language. You can interrupt it, ask for a Socratic walkthrough, and review with notes and quizzes.
 
-Pensato per studenti di neuroanatomia, scienze cognitive ed elaborazione statistica dei segnali. Gratuito: ogni utente usa la propria chiave di un servizio IA con piano free.
+Built for students of neuroanatomy, cognitive science and statistical signal processing. Free to use: each user brings their own key for an AI service with a free tier.
 
-> 🚧 In costruzione. Il sito è su https://lucapontaaa.github.io/black_board/; il piano è nella issue con label `wayfinder:map`.
+**Live:** https://lucapontaaa.github.io/black_board/
 
-Il glossario del dominio è in [CONTEXT.md](CONTEXT.md).
+<!-- ![screenshot](docs/screenshot.png) -->
 
-## Sviluppo
+## Status
+🚧 Work in progress. The roadmap is in the issue labelled `wayfinder:map`.
 
-Serve Node 26.
+<!-- Fill in: what already works, e.g.
+- Marker-style whiteboard with step-by-step drawing
+- ...
+-->
+
+## Development
+Requires Node 26.
 
 ```bash
 npm install
-npm run dev      # sito in locale
-npm run check    # lint, controllo dei tipi e test
-npm run build    # versione da pubblicare, in dist/
+npm run dev      # local site
+npm run check    # lint, type check and tests
+npm run build    # production build, in dist/
 ```
 
-Ogni modifica arriva con una pull request; quando viene unita a `main`, GitHub Actions esegue i controlli e pubblica il sito su GitHub Pages.
+Every change lands through a pull request; when it is merged into `main`, GitHub Actions runs the checks and publishes the site to GitHub Pages.
 
-Codice e nomi tecnici sono in inglese; i testi dell'interfaccia sono in `src/strings.ts`. Il nome usato nel codice per ogni termine del dominio è nel glossario.
+Code and technical names are in English; UI strings are in `src/strings.ts`. The code name for each domain term is in the glossary, [CONTEXT.md](CONTEXT.md).
 
-I font Architects Daughter e Permanent Marker sono sotto SIL Open Font License e inclusi tramite Fontsource.
+## How it was built
+Designed and specified by me; implementation assisted by AI coding agents.
+
+## Credits
+The Architects Daughter and Permanent Marker fonts are under the SIL Open Font License and included via Fontsource.
