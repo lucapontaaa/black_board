@@ -6,7 +6,11 @@ Tra parentesi il nome usato nel codice.
 
 **Domanda iniziale** (`InitialQuestion`): ciò da cui parte una Lezione: testo scritto, eventualmente con un Allegato.
 
-**Allegato** (`Attachment`): il PDF o l'immagine (appunti, slide, foto) che lo Studente carica con la Domanda iniziale. Può essere incluso a scelta nel File di lezione.
+**Allegato** (`Attachment`): un PDF o un'immagine (appunti, slide, foto) che lo Studente carica con la Domanda iniziale; possono essere più d'uno. Può essere incluso a scelta nel File di lezione.
+
+**Appunti del materiale** (`MaterialNotes`): ciò che il Tutor ricava dagli Allegati, blocco per blocco e con le pagine di provenienza. La Lezione si scrive da questi, e restano con la Lezione.
+
+**Argomento** (`Topic`): una parte del materiale, con le sue pagine, fra cui lo Studente sceglie quando il materiale è lungo e non ha scritto una domanda.
 
 **File di lezione** (`LessonFile`): una Lezione esportata come singolo file `.blackboard.json`, da passare ai compagni o aggiungere come Lezione di classe.
 
