@@ -2,7 +2,7 @@
 import type { FillColor, InkColor } from '../board/ops.ts'
 
 /** Versione della forma di `Lesson`: va salvata nei File di lezione e aumentata a ogni modifica incompatibile. */
-export const FORMAT_VERSION = 1
+export const FORMAT_VERSION = 2
 
 /** Dimensioni della lavagna in unità. */
 export const BOARD_UNITS = { width: 16, height: 9 } as const
@@ -19,6 +19,8 @@ export const DRAWING_TYPES = [
   'rect',
   'curve',
   'shape',
+  'figure',
+  'part',
 ] as const
 export type DrawingType = (typeof DRAWING_TYPES)[number]
 

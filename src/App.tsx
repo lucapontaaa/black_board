@@ -15,11 +15,13 @@ import { SettingsScreen } from './screens/SettingsScreen.tsx'
 import { languageByCode } from './settings/languages.ts'
 import { availableProviders, isReady, loadSettings, saveSettings, type Settings } from './settings/settings.ts'
 import { STRINGS, fill, type UiLanguage } from './strings.ts'
+import { FigureSourcesScreen } from './figures-screen/FigureSourcesScreen.tsx'
 
 type Screen =
   | { name: 'home' }
   | { name: 'archive' }
   | { name: 'classLessons' }
+  | { name: 'figureSources' }
   | { name: 'settings'; then: 'home' | 'question' }
   | { name: 'question'; error?: string }
   | { name: 'generating'; startedAt: number; progress: RoutedProgress | null }
@@ -299,6 +301,8 @@ export default function App({ lang = 'it' }: { lang?: UiLanguage }) {
           onBack={() => setScreen({ name: 'home' })}
         />
       )
+    case 'figureSources':
+      return <FigureSourcesScreen strings={t} onBack={() => setScreen({ name: 'home' })} />
     case 'archive':
       return (
         <ArchiveScreen
@@ -399,6 +403,10 @@ export default function App({ lang = 'it' }: { lang?: UiLanguage }) {
           <p>
             <button type="button" className="link-button" onClick={() => setScreen({ name: 'settings', then: 'home' })}>
               ⚙ {t.settings}
+            </button>
+            {' · '}
+            <button type="button" className="link-button" onClick={() => setScreen({ name: 'figureSources' })}>
+              {t['figures.sources']}
             </button>
           </p>
         </main>

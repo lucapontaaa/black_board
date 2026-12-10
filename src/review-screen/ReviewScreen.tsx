@@ -4,6 +4,7 @@ import type { PlayableLesson } from '../format/index.ts'
 import type { Evaluation } from '../socratic/dialogue.ts'
 import { askedQuestions, type Review, type ReviewProgress } from '../review/index.ts'
 import { fill, type Strings } from '../strings.ts'
+import { FigureCredits } from '../figures-screen/FigureCredits.tsx'
 import { BoardSnapshot } from './BoardSnapshot.tsx'
 import { Quiz } from './Quiz.tsx'
 import './ReviewScreen.css'
@@ -109,6 +110,7 @@ export function ReviewScreen(props: ReviewScreenProps) {
                   </dl>
                 </section>
               )}
+              <FigureCredits strings={t} figureIds={lesson.steps.flatMap((s) => s.figures)} />
             </article>
           ) : (
             <Quiz

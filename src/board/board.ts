@@ -123,7 +123,22 @@ export class Board implements BoardSurface {
       }
       case 'brace':
         return this.strokes(this.generator.path(bracePath(op.x, op.y1, op.y2), this.options(op.color, 3.5)))
+      case 'sketch':
+        return this.sketch(op)
     }
+  }
+
+  /** Una Figura: tremolio leggero e tempo totale limitato (i tratti si accorciano in proporzione). */
+  private sketch(op: Extract<BoardOp, { type: 'sketch' }>): Part[] {
+    const opts: Options = { ...this.options(op.color, op.width, op.fill), roughness: op.fill ? 0.9 : 0.4, bowing: 0.3 }
+    const parts = op.strokes.flatMap((s) => {
+      const points = s.points.map(([x, y]): [number, number] => [x, y])
+      if (points.length < 2) return []
+      return this.strokes(s.closed && points.length >= 3 ? this.generator.polygon(points, opts) : this.generator.linearPath(points, opts))
+    })
+    const total = parts.reduce((sum, p) => sum + p.ms * 0.85, 0)
+    if (total > op.durationMs) for (const p of parts) p.ms = (p.ms * op.durationMs) / total
+    return parts
   }
 
   private text(op: Extract<BoardOp, { type: 'text' }>): Part[] {

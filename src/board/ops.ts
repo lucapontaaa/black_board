@@ -92,7 +92,20 @@ export interface BraceOp extends Inked {
   y2: number
 }
 
-export type BoardOp = TextOp | HighlightOp | ArrowOp | EllipseOp | RectOp | CurveOp | BraceOp
+/**
+ * Schizzo di una Figura: tanti contorni spezzati tracciati con un tremolio leggero, così la forma
+ * resta fedele alla fonte. `durationMs` limita il tempo totale del disegno.
+ */
+export interface SketchOp extends Inked {
+  type: 'sketch'
+  strokes: readonly { points: readonly Point[]; closed: boolean }[]
+  fill?: FillColor
+  /** Spessore del tratto in px. */
+  width: number
+  durationMs: number
+}
+
+export type BoardOp = TextOp | HighlightOp | ArrowOp | EllipseOp | RectOp | CurveOp | BraceOp | SketchOp
 
 /** Ciò che il Player chiede a una Lavagna: il modulo Board la implementa sul DOM, i test con un finto. */
 export interface BoardSurface {

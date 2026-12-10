@@ -16,9 +16,13 @@ Tra parentesi il nome usato nel codice.
 
 **Lavagna** (`Board`): la superficie su cui il Tutor disegna, in stile pennarello su lavagna bianca (stampatello a mano, riquadri, frecce colorate, graffe, campiture tratteggiate).
 
-**Figura** (`Figure`): un disegno anatomico o strutturale riusabile (es. sezione sagittale dell'encefalo, neurone) posizionato e annotato sulla Lavagna. Proviene dalla Libreria di figure o è generata fedelmente a partire da immagini reali.
+**Figura** (`Figure`): un disegno anatomico o strutturale riusabile (es. sezione sagittale dell'encefalo, neurone), ricavato da un'immagine reale con licenza libera, che il Tutor posiziona sulla Lavagna e annota. Senza una Figura adatta il Tutor disegna a mano libera.
 
-**Libreria di figure** (`FigureLibrary`): l'insieme delle Figure già pronte, condiviso nella repo.
+**Libreria di figure** (`FigureLibrary`): l'insieme delle Figure già pronte, condiviso nella repo, ognuna con la sua Fonte.
+
+**Parte** (`FigurePart`): una struttura con nome dentro una Figura (es. talamo nella sezione sagittale) che il Tutor può evidenziare o etichettare senza indicarne la posizione.
+
+**Fonte** (`Attribution`): autore, licenza e link dell'immagine da cui è ricavata una Figura; si mostra quando la Figura è sulla Lavagna.
 
 **Tutor** (`Tutor`): un personaggio che spiega: nome, voce e stile di insegnamento.
 

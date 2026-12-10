@@ -415,3 +415,35 @@ body {
   gap: 8px;
   align-items: center;
 }
+
+/* Libreria di figure: attribuzione e pagina delle fonti */
+.figure-credits {
+  margin: 0.4rem 0 0;
+  font-size: 0.78rem;
+  color: #666;
+}
+.figure-credits a {
+  color: inherit;
+}
+.figure-source-list {
+  list-style: none;
+  padding: 0;
+}
+.figure-source-list li {
+  margin: 1.2rem 0;
+}
+.figure-source-list .figure-en {
+  color: #666;
+}
+.figure-source-list dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.2rem 0.8rem;
+  margin: 0.4rem 0 0;
+}
+.figure-source-list dt {
+  color: #666;
+}
+.figure-source-list dd {
+  margin: 0;
+}

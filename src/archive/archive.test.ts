@@ -1,6 +1,6 @@
 import { IDBFactory } from 'fake-indexeddb'
 import { describe, expect, it } from 'vitest'
-import { SAMPLE_LESSON } from '../format/index.ts'
+import { FORMAT_VERSION, SAMPLE_LESSON } from '../format/index.ts'
 import { SAMPLE_REVIEW } from '../review/index.ts'
 import { attachmentBytes, exportLesson, fileName, importLesson, LessonFileError } from './file.ts'
 import type { LessonRecord } from './record.ts'
@@ -44,7 +44,7 @@ describe('file di lezione', () => {
   it('l’allegato si include solo se richiesto', () => {
     const file = JSON.parse(exportLesson(record(), false)) as Record<string, unknown>
     expect(file.attachment).toBeUndefined()
-    expect(file).toMatchObject({ kind: 'black_board.lesson', version: 1, title: SAMPLE_LESSON.title, model: 'claude-opus-5-5' })
+    expect(file).toMatchObject({ kind: 'black_board.lesson', version: FORMAT_VERSION, title: SAMPLE_LESSON.title, model: 'claude-opus-5-5' })
     expect(importLesson(exportLesson(record(), false)).attachment).toBeNull()
   })
 

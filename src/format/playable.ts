@@ -8,6 +8,7 @@ import {
   type Rect,
 } from '../board/geometry.ts'
 import { BOARD_HEIGHT, BOARD_WIDTH, type BoardOp, type Point } from '../board/ops.ts'
+import { figureById, findPart, type Figure, type FigurePart } from '../figures/index.ts'
 import { BOARD_UNITS, TEXT_SIZES, type Drawing, type Lesson } from './lesson.ts'
 
 const PX_PER_UNIT = BOARD_WIDTH / BOARD_UNITS.width
@@ -40,6 +41,8 @@ export interface PlayableStep {
   /** Presente solo nei Passi chiave. */
   key: KeyStepInfo | null
   ops: AnchoredOp[]
+  /** Id delle Figure della Libreria disegnate in questo passo, per l'attribuzione. */
+  figures: string[]
 }
 
 export interface PlayableLesson {
@@ -75,10 +78,12 @@ export function toPlayable(lesson: Lesson): { lesson: PlayableLesson; warnings: 
   const warnings: FormatWarning[] = []
   const ids = new Set<string>() // la lavagna non si cancella: un id resta valido nei passi successivi
   const placed: Rect[] = [] // scritte già sulla lavagna, per evitare sovrapposizioni
+  const figures = new Map<string, PlacedFigure>() // Figure sulla lavagna, per nome dell'istanza
 
   const steps = lesson.steps.map((step, i): PlayableStep => {
     const warn = (message: string) => warnings.push({ step: i, message })
     const ops: AnchoredOp[] = []
+    const stepFigures: string[] = []
 
     for (const d of step.drawings) {
       let anchor = findAnchor(step.speech, d.at)
@@ -87,7 +92,7 @@ export function toPlayable(lesson: Lesson): { lesson: PlayableLesson; warnings: 
         anchor = 0
       }
       const add = (op: BoardOp) => ops.push({ anchor: anchor as number, op })
-      for (const op of drawingToOps(d, { ids, placed, warn })) add(op)
+      for (const op of drawingToOps(d, { ids, placed, figures, stepFigures, warn })) add(op)
     }
 
     if (step.drawings.length < DENSITY.minStepDrawings) {
@@ -101,7 +106,8 @@ export function toPlayable(lesson: Lesson): { lesson: PlayableLesson; warnings: 
         key = { question: step.socraticQuestion, expectedAnswer: step.expectedAnswer, hint: step.hint }
       } else warn('È un passo chiave ma non ha la domanda socratica.')
     }
-    return { title: step.title, speech: step.speech, endsWithQuestion: step.endsWithQuestion, key, ops }
+    const figureIds = [...new Set(stepFigures)]
+    return { title: step.title, speech: step.speech, endsWithQuestion: step.endsWithQuestion, key, ops, figures: figureIds }
   })
 
   const lessonWarn = (message: string) => warnings.push({ step: null, message })
@@ -118,7 +124,46 @@ export function toPlayable(lesson: Lesson): { lesson: PlayableLesson; warnings: 
 interface Context {
   ids: Set<string>
   placed: Rect[]
+  figures: Map<string, PlacedFigure>
+  stepFigures: string[]
   warn: (message: string) => void
+}
+
+/** Una Figura sulla lavagna: dove sta e quanto è grande (px per unità della Figura). */
+interface PlacedFigure {
+  figure: Figure
+  x: number
+  y: number
+  scale: number
+}
+
+/** Durata del disegno di una Figura intera e tratto del pennarello. */
+export const FIGURE_DRAW = { durationMs: 5000, width: 2.6, defaultWidthUnits: 7 } as const
+
+const toBoard = (f: PlacedFigure, [x, y]: readonly [number, number]): Point => [f.x + x * f.scale, f.y + y * f.scale]
+
+const pairs = (flat: readonly number[]): [number, number][] => {
+  const out: [number, number][] = []
+  for (let i = 0; i + 1 < flat.length; i += 2) out.push([flat[i], flat[i + 1]])
+  return out
+}
+
+/**
+ * La Parte chiamata `target`: "parte" nell'ultima Figura che la contiene, oppure "istanza.parte"
+ * per scegliere la Figura quando sulla lavagna ce n'è più d'una.
+ */
+function resolvePart(target: string, ctx: Context): { placed: PlacedFigure; part: FigurePart } | null {
+  const dot = target.indexOf('.')
+  if (dot > 0) {
+    const placed = ctx.figures.get(target.slice(0, dot).trim())
+    const part = placed && findPart(placed.figure, target.slice(dot + 1))
+    if (placed && part) return { placed, part }
+  }
+  for (const placed of [...ctx.figures.values()].reverse()) {
+    const part = findPart(placed.figure, target)
+    if (part) return { placed, part }
+  }
+  return null
 }
 
 function drawingToOps(d: Drawing, ctx: Context): BoardOp[] {
@@ -147,7 +192,13 @@ function drawingToOps(d: Drawing, ctx: Context): BoardOp[] {
         if (!text) return []
         const x = X(d.x)
         const y = placeText(x, Y(d.y), text, size, ctx)
-        const to: Point = [X(d.x2), Y(d.y2)]
+        let to: Point = [X(d.x2), Y(d.y2)]
+        if (d.target.trim()) {
+          // una Parte di una Figura: la freccia la punta il sito, non l'IA
+          const found = resolvePart(d.target, ctx)
+          if (found) to = toBoard(found.placed, found.part.anchor)
+          else ctx.warn(`Etichetta "${text}": la parte "${d.target}" non c'è in nessuna figura sulla lavagna.`)
+        }
         if (d.id) ctx.ids.add(d.id)
         return [
           { type: 'text', id: d.id || undefined, x, y, text, size, font: 'hand', color },
@@ -198,6 +249,45 @@ function drawingToOps(d: Drawing, ctx: Context): BoardOp[] {
         }
         const points = d.points.map((p): Point => [X(p.x), Y(p.y)])
         return [{ type: 'curve', points, closed, fill: closed ? fill : undefined, color }]
+      }
+      case 'figure': {
+        const figure = figureById(d.text)
+        if (!figure) {
+          ctx.warn(`La figura "${d.text}" non è nella Libreria: saltata.`)
+          return []
+        }
+        // larghezza in unità, ridotta se la Figura non entra nella lavagna
+        const maxW = BOARD_UNITS.width - 0.2
+        const maxH = BOARD_UNITS.height - 0.2
+        let w = d.w > 0 ? d.w : FIGURE_DRAW.defaultWidthUnits
+        w = Math.min(w, maxW, (maxH * figure.width) / figure.height)
+        const h = (w * figure.height) / figure.width
+        const x = Math.min(Math.max(d.x, 0.1), BOARD_UNITS.width - 0.1 - w)
+        const y = Math.min(Math.max(d.y, 0.1), BOARD_UNITS.height - 0.1 - h)
+        if (Math.abs(x - d.x) > 0.05 || Math.abs(y - d.y) > 0.05 || w < (d.w > 0 ? d.w : FIGURE_DRAW.defaultWidthUnits)) {
+          ctx.warn(`La figura "${figure.id}" usciva dalla lavagna: riportata dentro.`)
+        }
+        const placedFigure: PlacedFigure = { figure, x: x * PX_PER_UNIT, y: y * PX_PER_UNIT, scale: (w * PX_PER_UNIT) / figure.width }
+        ctx.figures.set(d.id.trim() || figure.id, placedFigure)
+        ctx.stepFigures.push(figure.id)
+        const strokes = figure.strokes.map((s) => ({ points: pairs(s.points).map((p) => toBoard(placedFigure, p)), closed: s.closed }))
+        return [{ type: 'sketch', strokes, width: FIGURE_DRAW.width, durationMs: FIGURE_DRAW.durationMs, color }]
+      }
+      case 'part': {
+        const found = resolvePart(d.target || d.text, ctx)
+        if (!found) {
+          ctx.warn(`La parte "${d.target || d.text}" non c'è in nessuna figura sulla lavagna: saltata.`)
+          return []
+        }
+        const { placed: where, part } = found
+        const partFill = fill ?? 'yellow'
+        if (part.region) {
+          const points = pairs(part.region).map((p) => toBoard(where, p))
+          return [{ type: 'sketch', strokes: [{ points, closed: true }], fill: partFill, width: FIGURE_DRAW.width, durationMs: 900, color }]
+        }
+        const [cx, cy] = toBoard(where, part.anchor)
+        const side = (d.w > 0 ? d.w : 0.9) * PX_PER_UNIT
+        return [{ type: 'ellipse', cx, cy, w: side, h: (d.h > 0 ? d.h : 0.9) * PX_PER_UNIT, fill: partFill, color }]
       }
     }
   })()

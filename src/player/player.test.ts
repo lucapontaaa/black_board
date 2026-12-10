@@ -59,9 +59,9 @@ const S2 = 'Tu cosa ne pensi?'
 const LESSON: PlayableLesson = {
   title: 'Prova',
   steps: [
-    { title: 'Uno', speech: S0, endsWithQuestion: false, key: null, ops: [anchored(S0, 'Il', 'A'), anchored(S0, 'entra', 'B'), anchored(S0, 'potassio', 'C')] },
-    { title: 'Due', speech: S1, endsWithQuestion: false, key: { question: 'Q?', expectedAnswer: 'R', hint: 'H' }, ops: [anchored(S1, 'chiave', 'K')] },
-    { title: 'Tre', speech: S2, endsWithQuestion: true, key: null, ops: [anchored(S2, 'pensi', 'Q')] },
+    { title: 'Uno', speech: S0, endsWithQuestion: false, key: null, figures: [], ops: [anchored(S0, 'Il', 'A'), anchored(S0, 'entra', 'B'), anchored(S0, 'potassio', 'C')] },
+    { title: 'Due', speech: S1, endsWithQuestion: false, key: { question: 'Q?', expectedAnswer: 'R', hint: 'H' }, figures: [], ops: [anchored(S1, 'chiave', 'K')] },
+    { title: 'Tre', speech: S2, endsWithQuestion: true, key: null, figures: [], ops: [anchored(S2, 'pensi', 'Q')] },
   ],
 }
 
