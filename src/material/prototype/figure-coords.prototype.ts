@@ -50,12 +50,13 @@ const PARTS_SCHEMA = {
       type: 'array',
       items: {
         type: 'object',
-        required: ['name', 'labelBox', 'labelColor', 'how', 'point'],
+        required: ['name', 'labelBox', 'labelColor', 'how', 'panelBox', 'point'],
         properties: {
           name: { type: 'string' },
           labelBox: { type: 'array', items: { type: 'integer' }, description: '[ymin, xmin, ymax, xmax] 0-1000 of the printed label text in this image; [0,0,0,0] if there is no label.' },
           labelColor: { type: 'string', description: 'Colour of the label text as #rrggbb; "" if black, grey or white.' },
           how: { type: 'string', enum: ['same-colour-region', 'leader-line', 'arrow', 'label-on-structure', 'highlighted-region', 'other'], description: 'How the figure links the label to the structure.' },
+          panelBox: { type: 'array', items: { type: 'integer' }, description: '[ymin, xmin, ymax, xmax] 0-1000 of the single drawing (view) of this image where the structure is shown, without the labels around it.' },
           point: { type: 'array', items: { type: 'integer' }, description: '[y, x] 0-1000 in this image: a point ON the structure itself, never on the label text.' },
         },
       },
@@ -71,12 +72,13 @@ For each part find WHERE THE STRUCTURE IS, not where its label is. Figures link 
 - label-on-structure: the text is written on the structure: the point goes on the structure under the text, not on a letter;
 - highlighted-region: a region is coloured or shaded without a label.
 A sulcus is a groove: put the point on its dark line. A gyrus is a ridge: put the point in its middle.
+The image may contain several drawings (for example a lateral view and a medial view of the brain). A label refers to the drawing it sits next to, never to another drawing, even if that one has a similar colour. Use your anatomical knowledge to decide which drawing shows the structure and roughly where (for example the lateral sulcus is seen in a lateral view; the calcarine sulcus, the parahippocampal gyrus and the collateral sulcus in a medial or ventral view), and give that drawing's box as "panelBox".
 Give "labelBox" (where the label text is), "labelColor" (#rrggbb of the label text, "" if black or grey), "how" and "point" [y, x], all normalized to 0-1000 on THIS image.
 Give the label colour precisely: similar shades (purple, magenta, pink, violet) mark DIFFERENT structures.
 The point must never be inside the label box. If you cannot find the structure, leave the part out.`
 
 interface Fig { caption: string; meaning: string; box_2d: Box }
-interface Part { name: string; labelBox: Box; labelColor: string; how: string; point: [number, number] }
+interface Part { name: string; labelBox: Box; labelColor: string; how: string; panelBox?: Box; point: [number, number] }
 
 // --- immagini ---------------------------------------------------------------------------------
 
@@ -141,6 +143,7 @@ export interface Snap {
   how: 'colore' | 'linea' | null
   colour: string | null // colore della scritta misurato sui pixel
   labelBox: Box | null // riquadro della scritta ritrovato dal sito
+  panel: Box | null // il disegno della figura a cui la parte appartiene
 }
 
 /** Zone contigue (4-vicini) dei pixel per cui `inside` è vero, dentro il rettangolo `from`. */
@@ -319,17 +322,38 @@ export function snapAll(canvas: HTMLCanvasElement, parts: Part[]): Snap[] {
   const inLabel = (i: number) =>
     labels.some((l) => l.box && X(i) >= l.box[0] - 3 && X(i) <= l.box[2] + 3 && Y(i) >= l.box[1] - 3 && Y(i) <= l.box[3] + 3)
 
-  // 2. ogni pixel colorato va alla scritta di colore simile più vicina: conta il colore e conta la
-  // distanza, così due scritte di colore quasi uguale prendono ciascuna la zona accanto a sé
-  // (in una tavola con due cervelli, ogni scritta va con il cervello a cui sta vicino)
+  // 2. i disegni della figura (per esempio vista laterale e vista mediale): zone grandi di pixel non
+  // bianchi. Ogni parte appartiene a un solo disegno: quello che Gemini indica con la sua conoscenza
+  // dell'anatomia, se combacia con uno trovato; altrimenti quello accanto alla scritta.
   const fromLabel = (i: number, b: number[] | null) =>
     b ? Math.hypot(Math.max(b[0] - X(i), 0, X(i) - b[2]), Math.max(b[1] - Y(i), 0, Y(i) - b[3])) : 0
+  const drawn = (i: number) => px[i][0] < 92 || chroma(px[i]) > 8
+  const blob = new Int16Array(W * H).fill(-1)
+  const blobs = components(W, H, drawn).filter((c) => c.length > W * H * 0.03)
+  blobs.forEach((c, b) => c.forEach((i) => (blob[i] = b)))
+  const panelOf = parts.map((p, k) => {
+    if (!blobs.length) return -1
+    if (p.panelBox && p.panelBox[2] > p.panelBox[0]) {
+      const [x0, y0, x1, y1] = toGrid(p.panelBox)
+      const count = blobs.map(() => 0)
+      for (let y = Math.max(0, Math.floor(y0)); y < Math.min(H, y1); y++)
+        for (let x = Math.max(0, Math.floor(x0)); x < Math.min(W, x1); x++) if (blob[y * W + x] >= 0) count[blob[y * W + x]]++
+      const best = count.indexOf(Math.max(...count))
+      if (count[best] > blobs[best].length * 0.4) return best
+    }
+    const near = (c: number[]) => Math.min(...c.map((i) => fromLabel(i, labels[k].box)))
+    return blobs.indexOf(blobs.reduce((a, b) => (near(b) < near(a) ? b : a)))
+  })
+  const inPanel = (i: number, k: number) => panelOf[k] < 0 || blob[i] === panelOf[k]
+
+  // 3. ogni pixel colorato va alla scritta di colore simile più vicina, tra quelle del suo disegno:
+  // conta il colore e conta la distanza, così due scritte di colore quasi uguale prendono ciascuna la sua zona
   const owner = new Int16Array(W * H).fill(-1)
   for (let i = 0; i < W * H; i++) {
     if (chroma(px[i]) < 12 || inLabel(i)) continue
     let best = Infinity
     labels.forEach((l, k) => {
-      if (!l.colour) return
+      if (!l.colour || !inPanel(i, k)) return
       const d = gap(px[i], l.colour)
       if (d > 30) return
       const cost = d + (120 * fromLabel(i, l.box)) / W
@@ -337,7 +361,7 @@ export function snapAll(canvas: HTMLCanvasElement, parts: Part[]): Snap[] {
     })
   }
 
-  // 3. linee nere lunghe (i solchi disegnati), non le lettere
+  // 4. linee nere lunghe (i solchi disegnati), non le lettere
   const lines = components(W, H, (i) => black[i] === 1 && !inLabel(i)).filter((c) => {
     const xs = c.map(X)
     const ys = c.map(Y)
@@ -350,6 +374,12 @@ export function snapAll(canvas: HTMLCanvasElement, parts: Part[]): Snap[] {
     return Math.hypot(X(c) - x, Y(c) - y)
   }
   const at = (c: number): [number, number] => [Math.round((1000 * (Y(c) + 0.5)) / H), Math.round((1000 * (X(c) + 0.5)) / W)]
+  const panelBoxOf = (b: number): Box | null => {
+    if (b < 0) return null
+    const xs = blobs[b].map(X)
+    const ys = blobs[b].map(Y)
+    return toBox([Math.min(...xs), Math.min(...ys), Math.max(...xs) + 1, Math.max(...ys) + 1])
+  }
 
   return parts.map((p, k) => {
     const l = labels[k]
@@ -357,27 +387,28 @@ export function snapAll(canvas: HTMLCanvasElement, parts: Part[]): Snap[] {
     const gy = (p.point[0] / 1000) * H
     const labelBox = l.box ? toBox(l.box) : null
     const colour = l.colour ? l.rgb : null
+    const panel = panelBoxOf(panelOf[k])
     if (l.colour) {
       const zones = components(W, H, (i) => owner[i] === k).filter((c) => c.length > W * H * 0.0015)
       if (zones.length) {
-        // tra le zone non troppo piccole, quella più vicina alla scritta
-        // conta la grandezza e soprattutto la vicinanza alla scritta
-        const score = (z: number[]) => z.length / (1 + (Math.min(...z.map((c) => fromLabel(c, l.box))) / (W * 0.08)) ** 2)
-        const zone = zones.reduce((a, b) => (score(b) > score(a) ? b : a))
-        return { at: at(middle(zone, W)), how: 'colore' as const, colour, labelBox }
+        // nel disegno giusto, la zona più vicina al punto di Gemini (che lì di solito è indicativo),
+        // ma una zona minuscola conta meno
+        const score = (z: number[]) => dist(z, gx, gy) / Math.sqrt(z.length / (W * H * 0.0015))
+        const zone = zones.reduce((a, b) => (score(b) < score(a) ? b : a))
+        return { at: at(middle(zone, W)), how: 'colore' as const, colour, labelBox, panel }
       }
+      return { at: null, how: null, colour, labelBox, panel }
     }
     // la linea nera solo per i solchi con la scritta grigia: quelli con la scritta colorata sono zone colorate
-    if (!l.colour && isLine(p) && lines.length) {
-      const line = lines.reduce((a, b) => (dist(b, gx, gy) < dist(a, gx, gy) ? b : a))
-      if (dist(line, gx, gy) < Math.max(W, H) * 0.2) {
-        // il mezzo della linea: il suo pixel più vicino al baricentro
-        const cx = line.reduce((s, c) => s + X(c), 0) / line.length
-        const cy = line.reduce((s, c) => s + Y(c), 0) / line.length
-        return { at: at(nearestTo(line, cx, cy)), how: 'linea' as const, colour, labelBox }
-      }
+    const mine = lines.map((c) => c.filter((i) => inPanel(i, k))).filter((c) => c.length > 10)
+    if (isLine(p) && mine.length) {
+      const line = mine.reduce((a, b) => (dist(b, gx, gy) < dist(a, gx, gy) ? b : a))
+      // il mezzo della linea: il suo pixel più vicino al baricentro
+      const cx = line.reduce((s, c) => s + X(c), 0) / line.length
+      const cy = line.reduce((s, c) => s + Y(c), 0) / line.length
+      return { at: at(nearestTo(line, cx, cy)), how: 'linea' as const, colour, labelBox, panel }
     }
-    return { at: null, how: null, colour, labelBox }
+    return { at: null, how: null, colour, labelBox, panel }
   })
 }
 
@@ -424,6 +455,13 @@ function spreadNumbers(stage: HTMLElement) {
   }
 }
 
+/** Dove sta il disegno scelto per la parte, a parole. */
+const where = (b: Box | null) => {
+  if (!b) return ''
+  const x = (b[1] + b[3]) / 2
+  return `, disegno ${x < 400 ? 'a sinistra' : x > 600 ? 'a destra' : 'al centro'}`
+}
+
 const buttons = (kind: 'model' | 'colour', key: string) =>
   `<button data-kind="${kind}" data-k="${key}" data-v="1">✓</button><button data-kind="${kind}" data-k="${key}" data-v="0">✗</button> <span id="v-${kind}-${key}"></span>`
 
@@ -447,7 +485,7 @@ function showFigure(section: HTMLElement, id: string, f: Fig, canvas: HTMLCanvas
       <b>${f.caption}</b><p>${f.meaning}</p>
       <ol class="parts">${parts
         .map(
-          (p, i) => `<li>${p.name} <small>(${p.how}${p.labelColor ? `, Gemini <span style="color:${p.labelColor}">■ ${p.labelColor}</span>` : ''}${snapped[i].colour ? `, misurato <span style="color:${snapped[i].colour}">■ ${snapped[i].colour}</span>` : ''})</small><br>
+          (p, i) => `<li>${p.name} <small>(${p.how}${p.labelColor ? `, Gemini <span style="color:${p.labelColor}">■ ${p.labelColor}</span>` : ''}${snapped[i].colour ? `, misurato <span style="color:${snapped[i].colour}">■ ${snapped[i].colour}</span>` : ''}${where(snapped[i].panel)})</small><br>
             <span style="color:#e53935">rosso</span> ${buttons('model', `${id}-${i}`)}
             ${snapped[i].at ? `· <span style="color:#1e63d6">blu (${snapped[i].how})</span> ${buttons('colour', `${id}-${i}`)}` : '<small>· nessun aggancio</small>'}</li>`,
         )
