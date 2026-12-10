@@ -72,6 +72,7 @@ For each part find WHERE THE STRUCTURE IS, not where its label is. Figures link 
 - highlighted-region: a region is coloured or shaded without a label.
 A sulcus is a groove: put the point on its dark line. A gyrus is a ridge: put the point in its middle.
 Give "labelBox" (where the label text is), "labelColor" (#rrggbb of the label text, "" if black or grey), "how" and "point" [y, x], all normalized to 0-1000 on THIS image.
+Give the label colour precisely: similar shades (purple, magenta, pink, violet) mark DIFFERENT structures.
 The point must never be inside the label box. If you cannot find the structure, leave the part out.`
 
 interface Fig { caption: string; meaning: string; box_2d: Box }
@@ -109,7 +110,12 @@ const toAttachment = (canvas: HTMLCanvasElement): Attachment => ({
   data: canvas.toDataURL('image/jpeg', 0.9).split(',')[1],
 })
 
-// --- aggancio al colore -----------------------------------------------------------------------
+// --- aggancio fatto dal sito -------------------------------------------------------------------
+// Il modello sbaglia di poco i colori (due viola diversi diventano lo stesso) e a volte il riquadro
+// della scritta. Quindi il sito: 1) ritrova le lettere colorate vicino al riquadro e ne misura il
+// colore vero; 2) assegna ogni pixel colorato della figura alla scritta di colore più vicino, così due
+// sfumature vicine non si confondono; 3) per i solchi (linee, spesso con scritta grigia) aggancia il
+// punto alla linea scura più vicina.
 
 function hsv(r: number, g: number, b: number): [number, number, number] {
   const max = Math.max(r, g, b)
@@ -119,67 +125,165 @@ function hsv(r: number, g: number, b: number): [number, number, number] {
   if (d) h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4
   return [(h * 60 + 360) % 360, max ? d / max : 0, max / 255]
 }
+const hueGap = (a: number, b: number) => Math.min(Math.abs(a - b), 360 - Math.abs(a - b))
+const hexOf = (h: number, s: number, v: number) => {
+  const f = (n: number) => {
+    const k = (n + h / 60) % 6
+    return Math.round(255 * (v - v * s * Math.max(0, Math.min(k, 4 - k, 1))))
+  }
+  return '#' + [f(5), f(3), f(1)].map((c) => c.toString(16).padStart(2, '0')).join('')
+}
 
-/**
- * Il punto dentro la zona dello stesso colore della scritta: pixel di tinta simile (le zone 3D hanno
- * ombre, quindi conta la tinta, non la luminosità), fuori dalla scritta, raggruppati in zone contigue;
- * vince la zona abbastanza grande più vicina al punto del modello. null se non ce n'è.
- */
-function snapToColour(canvas: HTMLCanvasElement, part: Part): [number, number] | null {
-  const hex = part.labelColor.match(/^#?([0-9a-f]{6})$/i)?.[1]
-  if (!hex) return null
-  const [lh, ls] = hsv(parseInt(hex.slice(0, 2), 16), parseInt(hex.slice(2, 4), 16), parseInt(hex.slice(4, 6), 16))
-  if (ls < 0.25) return null // scritta grigia o nera: il colore non dice niente
-  // si lavora su una griglia ridotta, basta e va veloce
-  const W = 400
+export const isLine = (p: { name: string }) => /sulc|fissur|solc|scissur|groove/i.test(p.name)
+
+export interface Snap {
+  at: [number, number] | null
+  how: 'colore' | 'linea' | null
+  colour: string | null // colore della scritta misurato sui pixel
+  labelBox: Box | null // riquadro della scritta ritrovato dal sito
+}
+
+/** Zone contigue (4-vicini) dei pixel per cui `inside` è vero. */
+function components(W: number, H: number, inside: (i: number) => boolean, from = [0, 0, W, H]): number[][] {
+  const [x0, y0, x1, y1] = from.map(Math.round)
+  const seen = new Uint8Array(W * H)
+  const out: number[][] = []
+  for (let y = Math.max(0, y0); y < Math.min(H, y1); y++)
+    for (let x = Math.max(0, x0); x < Math.min(W, x1); x++) {
+      const start = y * W + x
+      if (seen[start] || !inside(start)) continue
+      const cells: number[] = []
+      const stack = [start]
+      seen[start] = 1
+      while (stack.length) {
+        const c = stack.pop()!
+        cells.push(c)
+        const cx = c % W
+        const cy = Math.floor(c / W)
+        for (const [nx, ny] of [[cx - 1, cy], [cx + 1, cy], [cx, cy - 1], [cx, cy + 1]]) {
+          if (nx < x0 || nx >= x1 || ny < y0 || ny >= y1 || nx < 0 || ny < 0 || nx >= W || ny >= H) continue
+          const n = ny * W + nx
+          if (seen[n] || !inside(n)) continue
+          seen[n] = 1
+          stack.push(n)
+        }
+      }
+      out.push(cells)
+    }
+  return out
+}
+
+export function snapAll(canvas: HTMLCanvasElement, parts: Part[]): Snap[] {
+  const W = 500
   const H = Math.round((W * canvas.height) / canvas.width)
   const small = document.createElement('canvas')
   small.width = W
   small.height = H
   const ctx = small.getContext('2d', { willReadFrequently: true })!
   ctx.drawImage(canvas, 0, 0, W, H)
-  const px = ctx.getImageData(0, 0, W, H).data
-  const [ly0, lx0, ly1, lx1] = part.labelBox.map((v, i) => (v / 1000) * (i % 2 ? W : H))
-  const margin = 4
-  const inLabel = (x: number, y: number) => x >= lx0 - margin && x <= lx1 + margin && y >= ly0 - margin && y <= ly1 + margin
-  const match = new Uint8Array(W * H)
-  for (let y = 0; y < H; y++)
-    for (let x = 0; x < W; x++) {
-      const i = (y * W + x) * 4
-      const [h, s, v] = hsv(px[i], px[i + 1], px[i + 2])
-      const dh = Math.min(Math.abs(h - lh), 360 - Math.abs(h - lh))
-      if (dh < 18 && s > 0.3 && v > 0.15 && !inLabel(x, y)) match[y * W + x] = 1
-    }
-  // zone contigue
-  const seen = new Uint8Array(W * H)
-  const [py, pxm] = [(part.point[0] / 1000) * H, (part.point[1] / 1000) * W]
-  let best: { d: number; at: [number, number] } | null = null
-  for (let start = 0; start < W * H; start++) {
-    if (!match[start] || seen[start]) continue
-    const cells: number[] = []
-    const stack = [start]
-    seen[start] = 1
-    while (stack.length) {
-      const c = stack.pop()!
-      cells.push(c)
-      const x = c % W
-      for (const n of [c - 1, c + 1, c - W, c + W]) {
-        if (n < 0 || n >= W * H || seen[n] || !match[n]) continue
-        if ((n === c - 1 && x === 0) || (n === c + 1 && x === W - 1)) continue
-        seen[n] = 1
-        stack.push(n)
+  const data = ctx.getImageData(0, 0, W, H).data
+  const hh = new Float32Array(W * H)
+  const ss = new Float32Array(W * H)
+  const vv = new Float32Array(W * H)
+  for (let i = 0; i < W * H; i++) [hh[i], ss[i], vv[i]] = hsv(data[4 * i], data[4 * i + 1], data[4 * i + 2])
+  const X = (c: number) => c % W
+  const Y = (c: number) => Math.floor(c / W)
+  const toGrid = (b: Box) => [(b[1] / 1000) * W, (b[0] / 1000) * H, (b[3] / 1000) * W, (b[2] / 1000) * H] // x0 y0 x1 y1
+  const toBox = (x0: number, y0: number, x1: number, y1: number): Box => [Math.round((1000 * y0) / H), Math.round((1000 * x0) / W), Math.round((1000 * y1) / H), Math.round((1000 * x1) / W)]
+  const letter = W * H * 0.004 // una lettera è più piccola di così; una zona del disegno è più grande
+
+  // 1. le lettere della scritta: colore misurato e riquadro vero
+  const labels = parts.map((p) => {
+    const hex = p.labelColor.match(/^#?([0-9a-f]{6})$/i)?.[1]
+    const hint = hex ? hsv(parseInt(hex.slice(0, 2), 16), parseInt(hex.slice(2, 4), 16), parseInt(hex.slice(4, 6), 16)) : null
+    const [x0, y0, x1, y1] = toGrid(p.labelBox)
+    if (!hint || hint[1] < 0.2 || x1 <= x0) return { colour: null, box: x1 > x0 ? [x0, y0, x1, y1] : null }
+    // si cerca intorno al riquadro del modello, che può essere spostato
+    const m = Math.max((x1 - x0) * 1.5, (y1 - y0) * 3, W * 0.15)
+    const near = components(W, H, (i) => ss[i] > 0.2 && vv[i] > 0.2 && hueGap(hh[i], hint[0]) < 35, [x0 - m, y0 - m, x1 + m, y1 + m])
+      .filter((c) => c.length < letter && c.length > 2)
+    if (!near.length) return { colour: null, box: [x0, y0, x1, y1] }
+    // si parte dalla lettera più vicina al riquadro del modello e si aggiungono le lettere accanto
+    // dello stesso colore (una scritta può andare a capo; quella di un altro colore no)
+    const cx = (x0 + x1) / 2
+    const cy = (y0 + y1) / 2
+    const info = near.map((c) => {
+      const xs = c.map(X)
+      const ys = c.map(Y)
+      const hue = c.reduce((s, i) => s + (((hh[i] - hint[0] + 540) % 360) - 180), 0) / c.length
+      return { c, hue, x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs) + 1, y1: Math.max(...ys) + 1 }
+    })
+    const gapTo = (a: (typeof info)[0], x: number, y: number) => Math.hypot(Math.max(a.x0 - x, 0, x - a.x1), Math.max(a.y0 - y, 0, y - a.y1))
+    info.sort((a, b) => gapTo(a, cx, cy) - gapTo(b, cx, cy))
+    const seed = info[0]
+    const lh = Math.max(seed.y1 - seed.y0, 4)
+    const word = [seed]
+    for (let grew = true; grew; ) {
+      grew = false
+      for (const a of info) {
+        if (word.includes(a) || Math.abs(a.hue - seed.hue) > 10) continue
+        const gap = (b: typeof a) => Math.hypot(Math.max(a.x0 - b.x1, b.x0 - a.x1, 0), Math.max(a.y0 - b.y1, b.y0 - a.y1, 0))
+        if (word.some((b) => gap(b) < lh * 1.2)) {
+          word.push(a)
+          grew = true
+        }
       }
     }
-    if (cells.length < W * H * 0.002) continue // lettere, puntini: troppo piccoli per essere una zona
-    const cx = cells.reduce((s, c) => s + (c % W), 0) / cells.length
-    const cy = cells.reduce((s, c) => s + Math.floor(c / W), 0) / cells.length
-    // il pixel della zona più vicino al suo baricentro (una zona curva può avere il baricentro fuori)
-    let inside = cells[0]
-    for (const c of cells) if (Math.hypot((c % W) - cx, Math.floor(c / W) - cy) < Math.hypot((inside % W) - cx, Math.floor(inside / W) - cy)) inside = c
-    const d = Math.min(...cells.map((c) => Math.hypot((c % W) - pxm, Math.floor(c / W) - py)))
-    if (!best || d < best.d) best = { d, at: [(1000 * Math.floor(inside / W)) / H, (1000 * (inside % W)) / W] }
+    const cells = word.flatMap((w) => w.c)
+    // colore: i pixel più saturi (i bordi delle lettere sono sbiaditi dal bianco)
+    const sat = [...cells].sort((a, b) => ss[b] - ss[a]).slice(0, Math.max(3, Math.round(cells.length * 0.4)))
+    const dh = sat.reduce((s, i) => s + (((hh[i] - hint[0] + 540) % 360) - 180), 0) / sat.length
+    const colour = [(hint[0] + dh + 360) % 360, sat.reduce((s, i) => s + ss[i], 0) / sat.length, sat.reduce((s, i) => s + vv[i], 0) / sat.length]
+    const xs = cells.map(X)
+    const ys = cells.map(Y)
+    return { colour, box: [Math.min(...xs), Math.min(...ys), Math.max(...xs) + 1, Math.max(...ys) + 1] }
+  })
+  const inLabel = (i: number) =>
+    labels.some((l) => l.box && X(i) >= l.box[0] - 3 && X(i) <= l.box[2] + 3 && Y(i) >= l.box[1] - 3 && Y(i) <= l.box[3] + 3)
+
+  // 2. ogni pixel colorato va alla scritta di colore più vicino (o a nessuna)
+  const owner = new Int16Array(W * H).fill(-1)
+  for (let i = 0; i < W * H; i++) {
+    if (ss[i] < 0.2 || vv[i] < 0.15 || inLabel(i)) continue
+    let best = 1
+    labels.forEach((l, k) => {
+      if (!l.colour) return
+      const d = hueGap(hh[i], l.colour[0]) / 22 + Math.abs(ss[i] - l.colour[1]) / 0.4
+      if (d < best) [best, owner[i]] = [d, k]
+    })
   }
-  return best?.at ?? null
+
+  // 3. linee scure (solchi disegnati), fuori dalle scritte
+  const dark = (i: number) => vv[i] < 0.3 && ss[i] < 0.45 && !inLabel(i)
+  const lines = components(W, H, dark).filter((c) => c.length > W * H * 0.0006)
+
+  const nearestTo = (cells: number[], x: number, y: number) => cells.reduce((a, c) => (Math.hypot(X(c) - x, Y(c) - y) < Math.hypot(X(a) - x, Y(a) - y) ? c : a))
+  const dist = (cells: number[], x: number, y: number) => Math.hypot(X(nearestTo(cells, x, y)) - x, Y(nearestTo(cells, x, y)) - y)
+  const at = (c: number): [number, number] => [Math.round((1000 * (Y(c) + 0.5)) / H), Math.round((1000 * (X(c) + 0.5)) / W)]
+
+  return parts.map((p, k) => {
+    const l = labels[k]
+    const px = (p.point[1] / 1000) * W
+    const py = (p.point[0] / 1000) * H
+    const labelBox = l.box ? toBox(l.box[0], l.box[1], l.box[2], l.box[3]) : null
+    const colour = l.colour ? hexOf(l.colour[0], l.colour[1], l.colour[2]) : null
+    if (l.colour) {
+      const zones = components(W, H, (i) => owner[i] === k).filter((c) => c.length > W * H * 0.0015)
+      if (zones.length) {
+        const zone = zones.reduce((a, b) => (dist(b, px, py) < dist(a, px, py) ? b : a))
+        if (isLine(p)) return { at: at(nearestTo(zone, px, py)), how: 'colore' as const, colour, labelBox }
+        // zona: il suo pixel più vicino al baricentro (una zona curva può averlo fuori)
+        const gx = zone.reduce((s, c) => s + X(c), 0) / zone.length
+        const gy = zone.reduce((s, c) => s + Y(c), 0) / zone.length
+        return { at: at(nearestTo(zone, gx, gy)), how: 'colore' as const, colour, labelBox }
+      }
+    }
+    if (isLine(p) && lines.length) {
+      const line = lines.reduce((a, b) => (dist(b, px, py) < dist(a, px, py) ? b : a))
+      if (dist(line, px, py) < Math.max(W, H) * 0.15) return { at: at(nearestTo(line, px, py)), how: 'linea' as const, colour, labelBox }
+    }
+    return { at: null, how: null, colour, labelBox }
+  })
 }
 
 // --- pagina ------------------------------------------------------------------------------------
@@ -191,7 +295,7 @@ const score = () => {
     const ok = v.filter(Boolean).length
     return v.length ? `${name}: ${ok} su ${v.length} (${Math.round((100 * ok) / v.length)}%)` : ''
   }
-  $('score').innerHTML = [line('Punti rossi (Gemini sul ritaglio)', verdicts.model), line('Punti blu (agganciati al colore)', verdicts.colour)]
+  $('score').innerHTML = [line('Punti rossi (Gemini sul ritaglio)', verdicts.model), line('Punti blu (agganciati dal sito: colore o linea)', verdicts.colour)]
     .filter(Boolean)
     .join('<br>')
 }
@@ -212,7 +316,7 @@ const marker = (point: [number, number], colour: string, label: string) =>
 const buttons = (kind: 'model' | 'colour', key: string) =>
   `<button data-kind="${kind}" data-k="${key}" data-v="1">✓</button><button data-kind="${kind}" data-k="${key}" data-v="0">✗</button> <span id="v-${kind}-${key}"></span>`
 
-function showFigure(section: HTMLElement, id: string, f: Fig, canvas: HTMLCanvasElement, parts: Part[], snapped: ([number, number] | null)[]) {
+function showFigure(section: HTMLElement, id: string, f: Fig, canvas: HTMLCanvasElement, parts: Part[], snapped: Snap[]) {
   const div = document.createElement('div')
   div.className = 'figure'
   div.innerHTML = `
@@ -220,9 +324,11 @@ function showFigure(section: HTMLElement, id: string, f: Fig, canvas: HTMLCanvas
       <img src="${canvas.toDataURL('image/jpeg', 0.9)}" />
       ${parts
         .map((p, i) => {
-          const [y0, x0, y1, x1] = p.labelBox
-          const box = y1 > y0 ? `<div style="position:absolute; left:${x0 / 10}%; top:${y0 / 10}%; width:${(x1 - x0) / 10}%; height:${(y1 - y0) / 10}%; border:1px solid #888"></div>` : ''
-          return box + marker(p.point, '#e53935', String(i + 1)) + (snapped[i] ? marker(snapped[i]!, '#1e63d6', String(i + 1)) : '')
+          const frame = ([y0, x0, y1, x1]: Box, style: string) =>
+            y1 > y0 ? `<div style="position:absolute; left:${x0 / 10}%; top:${y0 / 10}%; width:${(x1 - x0) / 10}%; height:${(y1 - y0) / 10}%; border:${style}"></div>` : ''
+          const s = snapped[i]
+          return frame(p.labelBox, '1px solid #aaa') + (s.labelBox && s.colour ? frame(s.labelBox, '2px dashed #1e63d6') : '') +
+            marker(p.point, '#e53935', String(i + 1)) + (s.at ? marker(s.at, '#1e63d6', String(i + 1)) : '')
         })
         .join('')}
     </div>
@@ -230,9 +336,9 @@ function showFigure(section: HTMLElement, id: string, f: Fig, canvas: HTMLCanvas
       <b>${f.caption}</b><p>${f.meaning}</p>
       <ol class="parts">${parts
         .map(
-          (p, i) => `<li>${p.name} <small>(${p.how}${p.labelColor ? `, <span style="color:${p.labelColor}">■ ${p.labelColor}</span>` : ''})</small><br>
+          (p, i) => `<li>${p.name} <small>(${p.how}${p.labelColor ? `, Gemini <span style="color:${p.labelColor}">■ ${p.labelColor}</span>` : ''}${snapped[i].colour ? `, misurato <span style="color:${snapped[i].colour}">■ ${snapped[i].colour}</span>` : ''})</small><br>
             <span style="color:#e53935">rosso</span> ${buttons('model', `${id}-${i}`)}
-            ${snapped[i] ? `· <span style="color:#1e63d6">blu</span> ${buttons('colour', `${id}-${i}`)}` : '<small>· nessuna zona di quel colore</small>'}</li>`,
+            ${snapped[i].at ? `· <span style="color:#1e63d6">blu (${snapped[i].how})</span> ${buttons('colour', `${id}-${i}`)}` : '<small>· nessun aggancio</small>'}</li>`,
         )
         .join('')}</ol>
     </div>`
@@ -277,7 +383,7 @@ $('go').addEventListener('click', async () => {
         figures.map(async (f) => {
           const canvas = await crop(page, f.box_2d)
           const { parts = [] } = await ask<{ parts?: Part[] }>(PARTS_SYSTEM, `Figure: ${f.caption}. ${f.meaning}`, toAttachment(canvas), PARTS_SCHEMA, 'parts')
-          return { f, canvas, parts, snapped: parts.map((p) => snapToColour(canvas, p)) }
+          return { f, canvas, parts, snapped: snapAll(canvas, parts) }
         }),
       )
       results.forEach((r, k) => showFigure(section, `${n}-${k}`, r.f, r.canvas, r.parts, r.snapped))
