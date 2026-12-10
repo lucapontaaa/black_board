@@ -111,28 +111,28 @@ const toAttachment = (canvas: HTMLCanvasElement): Attachment => ({
 })
 
 // --- aggancio fatto dal sito -------------------------------------------------------------------
-// Il modello sbaglia di poco i colori (due viola diversi diventano lo stesso) e a volte il riquadro
-// della scritta. Quindi il sito: 1) ritrova le lettere colorate vicino al riquadro e ne misura il
-// colore vero; 2) assegna ogni pixel colorato della figura alla scritta di colore più vicino, così due
-// sfumature vicine non si confondono; 3) per i solchi (linee, spesso con scritta grigia) aggancia il
-// punto alla linea scura più vicina.
+// Il modello sbaglia di poco i colori e i riquadri delle scritte. Quindi il sito:
+// 1) ritrova le lettere della scritta vicino al riquadro di Gemini e ne misura il colore vero;
+// 2) assegna ogni pixel colorato della figura alla scritta di colore più vicino, contando anche
+//    chiaro/scuro (viola scuro e rosa lilla hanno quasi la stessa tinta ma sono zone diverse);
+// 3) per i solchi senza zona colorata cerca le linee nere, guardando l'immagine a piena risoluzione
+//    (ridotta, una linea sottile sbiadisce nel grigio);
+// 4) mette il punto nel mezzo della zona (il punto più lontano dai suoi bordi).
 
-function hsv(r: number, g: number, b: number): [number, number, number] {
-  const max = Math.max(r, g, b)
-  const min = Math.min(r, g, b)
-  const d = max - min
-  let h = 0
-  if (d) h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4
-  return [(h * 60 + 360) % 360, max ? d / max : 0, max / 255]
+/** Colore CIELAB: le distanze somigliano a quelle che vede l'occhio. */
+function lab(r: number, g: number, b: number): [number, number, number] {
+  const lin = (c: number) => ((c /= 255) <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)
+  const [R, G, B] = [lin(r), lin(g), lin(b)]
+  const f = (t: number) => (t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116)
+  const x = f((0.4124 * R + 0.3576 * G + 0.1805 * B) / 0.95047)
+  const y = f(0.2126 * R + 0.7152 * G + 0.0722 * B)
+  const z = f((0.0193 * R + 0.1192 * G + 0.9505 * B) / 1.08883)
+  return [116 * y - 16, 500 * (x - y), 200 * (y - z)]
 }
-const hueGap = (a: number, b: number) => Math.min(Math.abs(a - b), 360 - Math.abs(a - b))
-const hexOf = (h: number, s: number, v: number) => {
-  const f = (n: number) => {
-    const k = (n + h / 60) % 6
-    return Math.round(255 * (v - v * s * Math.max(0, Math.min(k, 4 - k, 1))))
-  }
-  return '#' + [f(5), f(3), f(1)].map((c) => c.toString(16).padStart(2, '0')).join('')
-}
+type Lab = [number, number, number]
+/** Distanza tra colori; il chiaro/scuro conta metà, perché le zone 3D hanno luci e ombre. */
+const gap = (p: Lab, q: Lab) => Math.hypot((p[0] - q[0]) * 0.5, p[1] - q[1], p[2] - q[2])
+const chroma = (p: Lab) => Math.hypot(p[1], p[2])
 
 export const isLine = (p: { name: string }) => /sulc|fissur|solc|scissur|groove/i.test(p.name)
 
@@ -143,13 +143,13 @@ export interface Snap {
   labelBox: Box | null // riquadro della scritta ritrovato dal sito
 }
 
-/** Zone contigue (4-vicini) dei pixel per cui `inside` è vero. */
+/** Zone contigue (4-vicini) dei pixel per cui `inside` è vero, dentro il rettangolo `from`. */
 function components(W: number, H: number, inside: (i: number) => boolean, from = [0, 0, W, H]): number[][] {
-  const [x0, y0, x1, y1] = from.map(Math.round)
+  const [x0, y0, x1, y1] = [Math.max(0, Math.round(from[0])), Math.max(0, Math.round(from[1])), Math.min(W, Math.round(from[2])), Math.min(H, Math.round(from[3]))]
   const seen = new Uint8Array(W * H)
   const out: number[][] = []
-  for (let y = Math.max(0, y0); y < Math.min(H, y1); y++)
-    for (let x = Math.max(0, x0); x < Math.min(W, x1); x++) {
+  for (let y = y0; y < y1; y++)
+    for (let x = x0; x < x1; x++) {
       const start = y * W + x
       if (seen[start] || !inside(start)) continue
       const cells: number[] = []
@@ -159,9 +159,9 @@ function components(W: number, H: number, inside: (i: number) => boolean, from =
         const c = stack.pop()!
         cells.push(c)
         const cx = c % W
-        const cy = Math.floor(c / W)
+        const cy = (c - cx) / W
         for (const [nx, ny] of [[cx - 1, cy], [cx + 1, cy], [cx, cy - 1], [cx, cy + 1]]) {
-          if (nx < x0 || nx >= x1 || ny < y0 || ny >= y1 || nx < 0 || ny < 0 || nx >= W || ny >= H) continue
+          if (nx < x0 || nx >= x1 || ny < y0 || ny >= y1) continue
           const n = ny * W + nx
           if (seen[n] || !inside(n)) continue
           seen[n] = 1
@@ -173,6 +173,44 @@ function components(W: number, H: number, inside: (i: number) => boolean, from =
   return out
 }
 
+/** Il pixel della zona più lontano dai suoi bordi: il "mezzo", anche per zone curve o a C. */
+function middle(cells: number[], W: number): number {
+  const xs = cells.map((c) => c % W)
+  const ys = cells.map((c) => Math.floor(c / W))
+  const x0 = Math.min(...xs) - 1
+  const y0 = Math.min(...ys) - 1
+  const w = Math.max(...xs) - x0 + 2
+  const h = Math.max(...ys) - y0 + 2
+  const d = new Float32Array(w * h) // 0 fuori dalla zona
+  cells.forEach((_, k) => (d[(ys[k] - y0) * w + (xs[k] - x0)] = 1e9))
+  const pass = (order: number[], steps: [number, number, number][]) => {
+    for (const i of order) {
+      if (!d[i]) continue
+      const x = i % w
+      const y = (i - x) / w
+      for (const [dx, dy, cost] of steps) {
+        const nx = x + dx
+        const ny = y + dy
+        const v = nx < 0 || ny < 0 || nx >= w || ny >= h ? 0 : d[ny * w + nx]
+        if (v + cost < d[i]) d[i] = v + cost
+      }
+    }
+  }
+  const forward = [...Array(w * h).keys()]
+  pass(forward, [[-1, 0, 1], [0, -1, 1], [-1, -1, 1.4], [1, -1, 1.4]])
+  pass(forward.reverse(), [[1, 0, 1], [0, 1, 1], [1, 1, 1.4], [-1, 1, 1.4]])
+  // tra i punti quasi più interni, quello più vicino al baricentro: in una striscia sottile
+  // tutta la linea mediana è "interna", e si vuole il suo centro, non un'estremità
+  let top = 0
+  for (let i = 0; i < w * h; i++) top = Math.max(top, d[i])
+  const cx = xs.reduce((a, b) => a + b, 0) / xs.length - x0
+  const cy = ys.reduce((a, b) => a + b, 0) / ys.length - y0
+  let best = -1
+  for (let i = 0; i < w * h; i++)
+    if (d[i] >= top * 0.75 && (best < 0 || Math.hypot((i % w) - cx, Math.floor(i / w) - cy) < Math.hypot((best % w) - cx, Math.floor(best / w) - cy))) best = i
+  return (y0 + Math.floor(best / w)) * W + x0 + (best % w)
+}
+
 export function snapAll(canvas: HTMLCanvasElement, parts: Part[]): Snap[] {
   const W = 500
   const H = Math.round((W * canvas.height) / canvas.width)
@@ -182,61 +220,67 @@ export function snapAll(canvas: HTMLCanvasElement, parts: Part[]): Snap[] {
   const ctx = small.getContext('2d', { willReadFrequently: true })!
   ctx.drawImage(canvas, 0, 0, W, H)
   const data = ctx.getImageData(0, 0, W, H).data
-  const hh = new Float32Array(W * H)
-  const ss = new Float32Array(W * H)
-  const vv = new Float32Array(W * H)
-  for (let i = 0; i < W * H; i++) [hh[i], ss[i], vv[i]] = hsv(data[4 * i], data[4 * i + 1], data[4 * i + 2])
+  const px: Lab[] = Array.from({ length: W * H }, (_, i) => lab(data[4 * i], data[4 * i + 1], data[4 * i + 2]))
+  // linee nere: a piena risoluzione, poi una cella è "nera" se contiene anche un solo pixel nero
+  const full = canvas.getContext('2d', { willReadFrequently: true })!.getImageData(0, 0, canvas.width, canvas.height).data
+  const black = new Uint8Array(W * H)
+  for (let y = 0; y < canvas.height; y++)
+    for (let x = 0; x < canvas.width; x++) {
+      const i = 4 * (y * canvas.width + x)
+      const [r, g, b] = [full[i], full[i + 1], full[i + 2]]
+      if (Math.max(r, g, b) < 60 && Math.max(r, g, b) - Math.min(r, g, b) < 30)
+        black[Math.floor((y * H) / canvas.height) * W + Math.floor((x * W) / canvas.width)] = 1
+    }
+
   const X = (c: number) => c % W
   const Y = (c: number) => Math.floor(c / W)
   const toGrid = (b: Box) => [(b[1] / 1000) * W, (b[0] / 1000) * H, (b[3] / 1000) * W, (b[2] / 1000) * H] // x0 y0 x1 y1
-  const toBox = (x0: number, y0: number, x1: number, y1: number): Box => [Math.round((1000 * y0) / H), Math.round((1000 * x0) / W), Math.round((1000 * y1) / H), Math.round((1000 * x1) / W)]
+  const toBox = (b: number[]): Box => [Math.round((1000 * b[1]) / H), Math.round((1000 * b[0]) / W), Math.round((1000 * b[3]) / H), Math.round((1000 * b[2]) / W)]
   const letter = W * H * 0.004 // una lettera è più piccola di così; una zona del disegno è più grande
+  const mean = (cells: number[]): Lab => [0, 1, 2].map((k) => cells.reduce((s, c) => s + px[c][k], 0) / cells.length) as Lab
 
   // 1. le lettere della scritta: colore misurato e riquadro vero
   const labels = parts.map((p) => {
     const hex = p.labelColor.match(/^#?([0-9a-f]{6})$/i)?.[1]
-    const hint = hex ? hsv(parseInt(hex.slice(0, 2), 16), parseInt(hex.slice(2, 4), 16), parseInt(hex.slice(4, 6), 16)) : null
+    const hint = hex ? lab(parseInt(hex.slice(0, 2), 16), parseInt(hex.slice(2, 4), 16), parseInt(hex.slice(4, 6), 16)) : null
     const [x0, y0, x1, y1] = toGrid(p.labelBox)
-    if (!hint || hint[1] < 0.2 || x1 <= x0) return { colour: null, box: x1 > x0 ? [x0, y0, x1, y1] : null }
+    const given = x1 > x0 ? [x0, y0, x1, y1] : null
+    if (!hint || chroma(hint) < 10 || !given) return { colour: null as Lab | null, rgb: '', box: given }
     // si cerca intorno al riquadro del modello, che può essere spostato
     const m = Math.max((x1 - x0) * 1.5, (y1 - y0) * 3, W * 0.15)
-    const near = components(W, H, (i) => ss[i] > 0.2 && vv[i] > 0.2 && hueGap(hh[i], hint[0]) < 35, [x0 - m, y0 - m, x1 + m, y1 + m])
+    const near = components(W, H, (i) => chroma(px[i]) > 8 && px[i][0] < 95 && gap(px[i], hint) < 70, [x0 - m, y0 - m, x1 + m, y1 + m])
       .filter((c) => c.length < letter && c.length > 2)
-    if (!near.length) return { colour: null, box: [x0, y0, x1, y1] }
-    // si parte dalla lettera più vicina al riquadro del modello e si aggiungono le lettere accanto
-    // dello stesso colore (una scritta può andare a capo; quella di un altro colore no)
+      .map((c) => {
+        const xs = c.map(X)
+        const ys = c.map(Y)
+        return { c, colour: mean(c), x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs) + 1, y1: Math.max(...ys) + 1 }
+      })
+    if (!near.length) return { colour: null, rgb: '', box: given }
+    // la lettera da cui partire: conta soprattutto la posizione (Gemini sbaglia il colore più spesso del posto)
     const cx = (x0 + x1) / 2
     const cy = (y0 + y1) / 2
-    const info = near.map((c) => {
-      const xs = c.map(X)
-      const ys = c.map(Y)
-      const hue = c.reduce((s, i) => s + (((hh[i] - hint[0] + 540) % 360) - 180), 0) / c.length
-      return { c, hue, x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs) + 1, y1: Math.max(...ys) + 1 }
-    })
-    const gapTo = (a: (typeof info)[0], x: number, y: number) => Math.hypot(Math.max(a.x0 - x, 0, x - a.x1), Math.max(a.y0 - y, 0, y - a.y1))
-    info.sort((a, b) => gapTo(a, cx, cy) - gapTo(b, cx, cy))
-    const seed = info[0]
+    const away = (a: (typeof near)[0]) => Math.hypot(Math.max(a.x0 - cx, 0, cx - a.x1), Math.max(a.y0 - cy, 0, cy - a.y1)) / (W * 0.03) + gap(a.colour, hint) / 30
+    near.sort((a, b) => away(a) - away(b))
+    const seed = near[0]
     const lh = Math.max(seed.y1 - seed.y0, 4)
+    // poi le lettere accanto dello stesso colore (la scritta può andare a capo)
     const word = [seed]
     for (let grew = true; grew; ) {
       grew = false
-      for (const a of info) {
-        if (word.includes(a) || Math.abs(a.hue - seed.hue) > 10) continue
-        const gap = (b: typeof a) => Math.hypot(Math.max(a.x0 - b.x1, b.x0 - a.x1, 0), Math.max(a.y0 - b.y1, b.y0 - a.y1, 0))
-        if (word.some((b) => gap(b) < lh * 1.2)) {
+      for (const a of near) {
+        if (word.includes(a) || gap(a.colour, seed.colour) > 14) continue
+        const g = (b: typeof a) => Math.hypot(Math.max(a.x0 - b.x1, b.x0 - a.x1, 0), Math.max(a.y0 - b.y1, b.y0 - a.y1, 0))
+        if (word.some((b) => g(b) < lh * 1.2)) {
           word.push(a)
           grew = true
         }
       }
     }
     const cells = word.flatMap((w) => w.c)
-    // colore: i pixel più saturi (i bordi delle lettere sono sbiaditi dal bianco)
-    const sat = [...cells].sort((a, b) => ss[b] - ss[a]).slice(0, Math.max(3, Math.round(cells.length * 0.4)))
-    const dh = sat.reduce((s, i) => s + (((hh[i] - hint[0] + 540) % 360) - 180), 0) / sat.length
-    const colour = [(hint[0] + dh + 360) % 360, sat.reduce((s, i) => s + ss[i], 0) / sat.length, sat.reduce((s, i) => s + vv[i], 0) / sat.length]
-    const xs = cells.map(X)
-    const ys = cells.map(Y)
-    return { colour, box: [Math.min(...xs), Math.min(...ys), Math.max(...xs) + 1, Math.max(...ys) + 1] }
+    // colore: i pixel più carichi (i bordi delle lettere sono sbiaditi dal bianco)
+    const strong = [...cells].sort((a, b) => chroma(px[b]) - chroma(px[a])).slice(0, Math.max(3, Math.round(cells.length * 0.4)))
+    const rgb = '#' + [0, 1, 2].map((k) => Math.round(strong.reduce((s, c) => s + data[4 * c + k], 0) / strong.length).toString(16).padStart(2, '0')).join('')
+    return { colour: mean(strong), rgb, box: [Math.min(...word.map((w) => w.x0)), Math.min(...word.map((w) => w.y0)), Math.max(...word.map((w) => w.x1)), Math.max(...word.map((w) => w.y1))] }
   })
   const inLabel = (i: number) =>
     labels.some((l) => l.box && X(i) >= l.box[0] - 3 && X(i) <= l.box[2] + 3 && Y(i) >= l.box[1] - 3 && Y(i) <= l.box[3] + 3)
@@ -244,43 +288,52 @@ export function snapAll(canvas: HTMLCanvasElement, parts: Part[]): Snap[] {
   // 2. ogni pixel colorato va alla scritta di colore più vicino (o a nessuna)
   const owner = new Int16Array(W * H).fill(-1)
   for (let i = 0; i < W * H; i++) {
-    if (ss[i] < 0.2 || vv[i] < 0.15 || inLabel(i)) continue
-    let best = 1
+    if (chroma(px[i]) < 12 || inLabel(i)) continue
+    let best = 30
     labels.forEach((l, k) => {
       if (!l.colour) return
-      const d = hueGap(hh[i], l.colour[0]) / 22 + Math.abs(ss[i] - l.colour[1]) / 0.4
+      const d = gap(px[i], l.colour)
       if (d < best) [best, owner[i]] = [d, k]
     })
   }
 
-  // 3. linee scure (solchi disegnati), fuori dalle scritte
-  const dark = (i: number) => vv[i] < 0.3 && ss[i] < 0.45 && !inLabel(i)
-  const lines = components(W, H, dark).filter((c) => c.length > W * H * 0.0006)
+  // 3. linee nere lunghe (i solchi disegnati), non le lettere
+  const lines = components(W, H, (i) => black[i] === 1 && !inLabel(i)).filter((c) => {
+    const xs = c.map(X)
+    const ys = c.map(Y)
+    return Math.hypot(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) > W * 0.06
+  })
 
   const nearestTo = (cells: number[], x: number, y: number) => cells.reduce((a, c) => (Math.hypot(X(c) - x, Y(c) - y) < Math.hypot(X(a) - x, Y(a) - y) ? c : a))
-  const dist = (cells: number[], x: number, y: number) => Math.hypot(X(nearestTo(cells, x, y)) - x, Y(nearestTo(cells, x, y)) - y)
+  const dist = (cells: number[], x: number, y: number) => {
+    const c = nearestTo(cells, x, y)
+    return Math.hypot(X(c) - x, Y(c) - y)
+  }
   const at = (c: number): [number, number] => [Math.round((1000 * (Y(c) + 0.5)) / H), Math.round((1000 * (X(c) + 0.5)) / W)]
 
   return parts.map((p, k) => {
     const l = labels[k]
-    const px = (p.point[1] / 1000) * W
-    const py = (p.point[0] / 1000) * H
-    const labelBox = l.box ? toBox(l.box[0], l.box[1], l.box[2], l.box[3]) : null
-    const colour = l.colour ? hexOf(l.colour[0], l.colour[1], l.colour[2]) : null
+    const gx = (p.point[1] / 1000) * W
+    const gy = (p.point[0] / 1000) * H
+    const labelBox = l.box ? toBox(l.box) : null
+    const colour = l.colour ? l.rgb : null
     if (l.colour) {
       const zones = components(W, H, (i) => owner[i] === k).filter((c) => c.length > W * H * 0.0015)
       if (zones.length) {
-        const zone = zones.reduce((a, b) => (dist(b, px, py) < dist(a, px, py) ? b : a))
-        if (isLine(p)) return { at: at(nearestTo(zone, px, py)), how: 'colore' as const, colour, labelBox }
-        // zona: il suo pixel più vicino al baricentro (una zona curva può averlo fuori)
-        const gx = zone.reduce((s, c) => s + X(c), 0) / zone.length
-        const gy = zone.reduce((s, c) => s + Y(c), 0) / zone.length
-        return { at: at(nearestTo(zone, gx, gy)), how: 'colore' as const, colour, labelBox }
+        // la zona più grande; se ce ne sono altre quasi grandi uguali, quella più vicina al punto di Gemini
+        const big = Math.max(...zones.map((z) => z.length))
+        const zone = zones.filter((z) => z.length >= big * 0.5).reduce((a, b) => (dist(b, gx, gy) < dist(a, gx, gy) ? b : a))
+        return { at: at(middle(zone, W)), how: 'colore' as const, colour, labelBox }
       }
     }
     if (isLine(p) && lines.length) {
-      const line = lines.reduce((a, b) => (dist(b, px, py) < dist(a, px, py) ? b : a))
-      if (dist(line, px, py) < Math.max(W, H) * 0.15) return { at: at(nearestTo(line, px, py)), how: 'linea' as const, colour, labelBox }
+      const line = lines.reduce((a, b) => (dist(b, gx, gy) < dist(a, gx, gy) ? b : a))
+      if (dist(line, gx, gy) < Math.max(W, H) * 0.2) {
+        // il mezzo della linea: il suo pixel più vicino al baricentro
+        const cx = line.reduce((s, c) => s + X(c), 0) / line.length
+        const cy = line.reduce((s, c) => s + Y(c), 0) / line.length
+        return { at: at(nearestTo(line, cx, cy)), how: 'linea' as const, colour, labelBox }
+      }
     }
     return { at: null, how: null, colour, labelBox }
   })
@@ -310,8 +363,24 @@ async function pagesOf(file: File, range: string): Promise<{ n: number; image: A
 }
 
 const marker = (point: [number, number], colour: string, label: string) =>
-  `<div style="position:absolute; left:${point[1] / 10}%; top:${point[0] / 10}%; transform:translate(-50%,-50%); width:14px; height:14px; border-radius:50%; background:${colour}; border:2px solid #fff; box-shadow:0 0 0 1px ${colour}"></div>` +
-  `<div style="position:absolute; left:${point[1] / 10}%; top:${point[0] / 10}%; transform:translate(9px,-22px); font:700 14px system-ui; color:${colour}; text-shadow:0 0 3px #fff,0 0 3px #fff">${label}</div>`
+  `<div class="dot" style="position:absolute; left:${point[1] / 10}%; top:${point[0] / 10}%; transform:translate(-50%,-50%); width:10px; height:10px; border-radius:50%; background:${colour}; border:2px solid #fff; box-shadow:0 0 0 1px ${colour}"></div>` +
+  `<div class="num" style="position:absolute; left:${point[1] / 10}%; top:${point[0] / 10}%; font:700 13px system-ui; line-height:1; padding:1px 3px; border-radius:3px; background:rgba(255,255,255,.85); color:${colour}">${label}</div>`
+
+/** Ogni numero accanto al suo punto, nella prima posizione libera da punti e altri numeri. */
+function spreadNumbers(stage: HTMLElement) {
+  const dots = [...stage.querySelectorAll<HTMLElement>('.dot')].map((d) => d.getBoundingClientRect())
+  const placed: DOMRect[] = []
+  const hits = (a: DOMRect, b: DOMRect) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
+  for (const num of stage.querySelectorAll<HTMLElement>('.num')) {
+    const tries = [[7, -18], [7, 3], [-20, -18], [-20, 3], [-6, -24], [-6, 9], [14, -8], [-28, -8], [14, -30], [-28, -30], [14, 14], [-28, 14]]
+    for (const [i, [dx, dy]] of tries.entries()) {
+      num.style.transform = `translate(${dx}px,${dy}px)`
+      const r = num.getBoundingClientRect()
+      if (i === tries.length - 1 || ![...dots, ...placed].some((o) => hits(r, o))) break
+    }
+    placed.push(num.getBoundingClientRect())
+  }
+}
 
 const buttons = (kind: 'model' | 'colour', key: string) =>
   `<button data-kind="${kind}" data-k="${key}" data-v="1">✓</button><button data-kind="${kind}" data-k="${key}" data-v="0">✗</button> <span id="v-${kind}-${key}"></span>`
@@ -343,6 +412,8 @@ function showFigure(section: HTMLElement, id: string, f: Fig, canvas: HTMLCanvas
         .join('')}</ol>
     </div>`
   section.appendChild(div)
+  const stage = div.querySelector<HTMLElement>('.stage')!
+  stage.querySelector('img')!.addEventListener('load', () => spreadNumbers(stage))
 }
 
 $('out').addEventListener('click', (e) => {
