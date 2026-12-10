@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react'
-import { AiError, createRouter, fileToAttachment, type Attachment, type RoutedProgress } from './ai/index.ts'
+import { AiError, createRouter, type Attachment, type RoutedProgress, type Topic } from './ai/index.ts'
 import { IndexedDbStore, newId, type LessonRecord } from './archive/index.ts'
 import { SAMPLE_LESSON, toPlayable, type PlayableLesson } from './format/index.ts'
 import { SAMPLE_REVIEW, askedQuestions, type ReviewProgress } from './review/index.ts'
@@ -17,6 +17,12 @@ import { availableProviders, isReady, loadSettings, saveSettings, type Settings 
 import { STRINGS, fill, type UiLanguage } from './strings.ts'
 import { FigureSourcesScreen } from './figures-screen/FigureSourcesScreen.tsx'
 import { tutorById, type TutorId } from './tutors/index.ts'
+import { lessonNotes, notesForLesson, readBlocks, shouldAskTopic, type MaterialNotes } from './material/index.ts'
+import { TopicsScreen } from './screens/TopicsScreen.tsx'
+import type { PreparedMaterial } from './material/job.ts'
+
+// la preparazione dei file (pdf-lib, pdfjs) si carica solo quando serve
+const materialJob = () => import('./material/job.ts')
 
 type Screen =
   | { name: 'home' }
@@ -25,7 +31,8 @@ type Screen =
   | { name: 'figureSources' }
   | { name: 'settings'; then: 'home' | 'question' }
   | { name: 'question'; error?: string }
-  | { name: 'generating'; startedAt: number; progress: RoutedProgress | null }
+  | { name: 'generating'; startedAt: number; progress: RoutedProgress | null; stage: string | null }
+  | { name: 'topics'; topics: Topic[]; notes: MaterialNotes; request: GenerationRequest }
   | { name: 'error'; message: string; detail?: string; suggestSettings: boolean }
   | { name: 'lesson'; record: LessonRecord; lesson: PlayableLesson; notice?: string; startAtStep?: number }
   | { name: 'review'; record: LessonRecord; lesson: PlayableLesson; loading: boolean; error: string | null }
@@ -35,9 +42,18 @@ interface GenerationRequest {
   question: string
   languageCode: string
   tutor: TutorId
-  attachment?: Attachment
+  /** Il materiale: da leggere (job) o già letto (notes). */
+  material?: MaterialRequest
   /** "Rispiegamelo in un altro modo": la Lezione da non ripetere. */
   differentFrom?: PlayableLesson
+}
+
+interface MaterialRequest {
+  /** Gli Allegati da salvare con la lezione. */
+  attachments: Attachment[]
+  /** Il lavoro di lettura: tiene i blocchi già letti, così "Riprova" riparte dal blocco fallito. */
+  prepared?: PreparedMaterial
+  notes?: MaterialNotes
 }
 
 /** La lezione d'esempio come se fosse in Archivio (non si salva): il suo Ripasso è già pronto. */
@@ -50,7 +66,7 @@ const sampleRecord = (): LessonRecord => ({
   lesson: SAMPLE_LESSON,
   provider: 'sample',
   model: '',
-  attachment: null,
+  attachments: [],
   review: SAMPLE_REVIEW,
 })
 
@@ -66,7 +82,7 @@ export default function App({ lang = 'it' }: { lang?: UiLanguage }) {
   const [settings, setSettings] = useState<Settings>(() => loadSettings())
   const [question, setQuestion] = useState<QuestionInput>(() => ({
     question: '',
-    file: null,
+    files: [],
     languageCode: settings.lessonLanguage,
     tutor: settings.tutor,
   }))
@@ -118,6 +134,7 @@ export default function App({ lang = 'it' }: { lang?: UiLanguage }) {
         lesson: outlineOf(lesson),
         question: record.question,
         language: languageByCode(record.language).name,
+        material: record.materialNotes ? notesForLesson(record.materialNotes) : undefined,
       })
       const updated = { ...record, review: result.value }
       setScreen((s) => (s.name === 'review' && s.record.id === record.id ? { ...s, record: updated, loading: false } : s))
@@ -161,7 +178,7 @@ export default function App({ lang = 'it' }: { lang?: UiLanguage }) {
     }
   }
 
-  const explainerFor = (lesson: PlayableLesson, langCode: string, tutor: TutorId) => {
+  const explainerFor = (lesson: PlayableLesson, langCode: string, tutor: TutorId, notes?: MaterialNotes | null) => {
     if (!isReady(settings)) return undefined
     const ai = createRouter(availableProviders(settings))
     return async (stepIndex: number, message: string, signal: AbortSignal) => {
@@ -172,6 +189,7 @@ export default function App({ lang = 'it' }: { lang?: UiLanguage }) {
           message: message.trim() || '(the student did not say more)',
           language: languageByCode(langCode).name,
           tutorStyle: tutorById(tutor).style,
+          material: notes ? notesForLesson(notes) : undefined,
         },
         { signal },
       )
@@ -183,26 +201,81 @@ export default function App({ lang = 'it' }: { lang?: UiLanguage }) {
 
   const generate = async (input: QuestionInput) => {
     setQuestion(input)
-    let attachment: Attachment | undefined
-    try {
-      attachment = input.file ? await fileToAttachment(input.file) : undefined
-    } catch (error) {
-      // un Allegato non valido si corregge nella schermata della Domanda
-      return setScreen({ name: 'question', error: errorText(error) })
-    }
     if (input.tutor !== settings.tutor) updateSettings({ ...settings, tutor: input.tutor })
-    await produce({ question: input.question, languageCode: input.languageCode, tutor: input.tutor, attachment })
+    let material: MaterialRequest | undefined
+    if (input.files.length > 0) {
+      setScreen({ name: 'generating', startedAt: Date.now(), progress: null, stage: t['generating.prepare'] })
+      try {
+        const prepared = await (await materialJob()).prepareMaterial(input.files, availableProviders(settings))
+        material = { attachments: prepared.attachments, prepared }
+      } catch (error) {
+        // un Allegato non valido si corregge nella schermata della Domanda
+        return setScreen({ name: 'question', error: errorText(error) })
+      }
+    }
+    await produce({ question: input.question, languageCode: input.languageCode, tutor: input.tutor, material })
   }
 
-  /** "Rispiegamelo in un altro modo": stessa Domanda e stesso Allegato, un altro approccio (e di solito un altro Tutor). */
+  /** "Rispiegamelo in un altro modo": stessa Domanda e stessi Appunti del materiale, un altro approccio (e di solito un altro Tutor). */
   const reexplain = (record: LessonRecord, lesson: PlayableLesson, tutor: TutorId) => {
     copyIfClass(record)
-    void produce({
-      question: record.question || lesson.title,
-      languageCode: record.language,
-      tutor,
-      attachment: record.attachment ?? undefined,
-      differentFrom: lesson,
+    const material: MaterialRequest | undefined =
+      record.materialNotes || record.attachments.length > 0
+        ? { attachments: record.attachments, notes: record.materialNotes ?? undefined }
+        : undefined
+    void produce({ question: record.question || lesson.title, languageCode: record.language, tutor, material, differentFrom: lesson })
+  }
+
+  /** Legge il materiale che manca e restituisce gli appunti; null se lo Studente deve scegliere l'Argomento. */
+  const readMaterial = async (request: GenerationRequest, controller: AbortController): Promise<string | null> => {
+    const material = request.material!
+    const ai = createRouter(availableProviders(settings))
+    const onProgress = (progress: RoutedProgress) => setScreen((s) => (s.name === 'generating' ? { ...s, progress } : s))
+    const stage = (text: string) => setScreen((s) => (s.name === 'generating' ? { ...s, stage: text, progress: null } : s))
+    const language = languageByCode(request.languageCode).name
+    const options = { signal: controller.signal, onProgress }
+    if (!material.notes) {
+      // lezione di prima dei materiali lunghi: gli appunti non c'erano, si rileggono gli Allegati
+      material.prepared ??= await (await materialJob()).materialFromAttachments(material.attachments, availableProviders(settings))
+      const { job, attachmentsFor } = material.prepared
+      let current = job.blocks[0]
+      try {
+        const parts = await readBlocks(job, {
+          question: request.question,
+          language,
+          ai: { readMaterial: (i, o) => ai.readMaterial(i, { ...options, ...o }), condenseNotes: (i, o) => ai.condenseNotes(i, { ...options, ...o }) },
+          attachmentsFor,
+          signal: controller.signal,
+          onBlock: (index, total, block) => {
+            current = block
+            stage(total > 1 ? fill(t['generating.block'], { label: block.label, index: index + 1, total }) : t['generating.prepare'])
+          },
+        })
+        material.notes = { parts }
+      } catch (error) {
+        if (error instanceof AiError && current && job.blocks.length > 1) {
+          throw new AiError(error.kind, fill(t['generating.blockFailed'], { label: current.label }), {
+            status: error.status,
+            detail: [error.message, error.detail].filter(Boolean).join('\n'),
+          })
+        }
+        throw error
+      }
+    }
+    const notes = material.notes
+    if (shouldAskTopic(notes, request.question)) {
+      stage(t['generating.topics'])
+      const topics = await ai.topics({ parts: notes.parts, question: '', language }, options)
+      if (controller.signal.aborted) return null
+      setScreen({ name: 'topics', topics: topics.value, notes, request })
+      return null
+    }
+    if (!notes.topic && !notes.condensed) stage(t['generating.condense'])
+    return lessonNotes(notes, {
+      question: request.question || notes.topic?.title || '',
+      language,
+      ai: { readMaterial: (i, o) => ai.readMaterial(i, { ...options, ...o }), condenseNotes: (i, o) => ai.condenseNotes(i, { ...options, ...o }) },
+      signal: controller.signal,
     })
   }
 
@@ -210,15 +283,19 @@ export default function App({ lang = 'it' }: { lang?: UiLanguage }) {
     lastRequestRef.current = request
     const controller = new AbortController()
     abortRef.current = controller
-    setScreen({ name: 'generating', startedAt: Date.now(), progress: null })
+    setScreen({ name: 'generating', startedAt: Date.now(), progress: null, stage: null })
     try {
       const ai = createRouter(availableProviders(settings))
+      const material = request.material ? await readMaterial(request, controller) : undefined
+      if (material === null || controller.signal.aborted) return
+      setScreen((s) => (s.name === 'generating' ? { ...s, stage: null, progress: null } : s))
+      const question = request.question.trim() || request.material?.notes?.topic?.title || ''
       const result = await ai.generateLesson(
         {
-          question: request.question,
+          question,
           language: languageByCode(request.languageCode).name,
           tutorStyle: tutorById(request.tutor).style,
-          attachment: request.attachment,
+          material,
           differentFrom: request.differentFrom ? outlineOf(request.differentFrom) : undefined,
         },
         {
@@ -227,16 +304,17 @@ export default function App({ lang = 'it' }: { lang?: UiLanguage }) {
         },
       )
       if (controller.signal.aborted) return
-      // ogni lezione preparata finisce nell'Archivio, con l'Allegato
+      // ogni lezione preparata finisce nell'Archivio, con gli Allegati e gli Appunti del materiale
       const record: LessonRecord = {
         id: newId(),
         savedAt: Date.now(),
         language: request.languageCode,
-        question: request.question.trim(),
+        question,
         lesson: result.value,
         provider: result.provider,
         model: result.model,
-        attachment: request.attachment ?? null,
+        attachments: request.material?.attachments ?? [],
+        materialNotes: request.material?.notes ?? null,
         tutor: request.tutor,
         review: null,
       }
@@ -268,7 +346,7 @@ export default function App({ lang = 'it' }: { lang?: UiLanguage }) {
           onBack={() => setScreen({ name: 'home' })}
           onSave={(next) => {
             updateSettings(next)
-            setQuestion((q) => (q.question || q.file ? q : { ...q, languageCode: next.lessonLanguage }))
+            setQuestion((q) => (q.question || q.files.length > 0 ? q : { ...q, languageCode: next.lessonLanguage }))
             setScreen(screen.then === 'question' ? { name: 'question' } : { name: 'home' })
           }}
         />
@@ -291,11 +369,25 @@ export default function App({ lang = 'it' }: { lang?: UiLanguage }) {
           strings={t}
           question={question.question}
           progress={screen.progress}
+          stage={screen.stage}
           startedAt={screen.startedAt}
           onCancel={() => {
             abortRef.current?.abort()
             setScreen({ name: 'question' })
           }}
+        />
+      )
+    case 'topics':
+      return (
+        <TopicsScreen
+          strings={t}
+          topics={screen.topics}
+          parts={screen.notes.parts}
+          onChoose={(topic) => {
+            const { request, notes } = screen
+            void produce({ ...request, material: { ...request.material!, notes: { ...notes, topic } } })
+          }}
+          onBack={() => setScreen({ name: 'question' })}
         />
       )
     case 'error':
@@ -396,7 +488,7 @@ export default function App({ lang = 'it' }: { lang?: UiLanguage }) {
           socratic={settings.socratic}
           onSocraticChange={(socratic) => updateSettings({ ...settings, socratic })}
           evaluate={evaluatorFor(screen.lesson, screen.record.language, tutorById(screen.record.tutor).id)}
-          explain={explainerFor(screen.lesson, screen.record.language, tutorById(screen.record.tutor).id)}
+          explain={explainerFor(screen.lesson, screen.record.language, tutorById(screen.record.tutor).id, screen.record.materialNotes)}
           onBack={() => setScreen({ name: 'home' })}
         />
       )

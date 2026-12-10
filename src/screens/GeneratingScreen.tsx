@@ -8,11 +8,13 @@ export interface GeneratingScreenProps {
   strings: Strings
   question: string
   progress: RoutedProgress | null
+  /** Lavoro sul materiale in corso, già scritto per lo Studente ("Leggo le pagine 31–60…"). */
+  stage?: string | null
   startedAt: number
   onCancel: () => void
 }
 
-export function GeneratingScreen({ strings: t, question, progress, startedAt, onCancel }: GeneratingScreenProps) {
+export function GeneratingScreen({ strings: t, question, progress, stage, startedAt, onCancel }: GeneratingScreenProps) {
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 500)
@@ -28,7 +30,7 @@ export function GeneratingScreen({ strings: t, question, progress, startedAt, on
         <div className="progress-bar" style={{ width: `${estimatedFraction(seconds) * 100}%` }} />
       </div>
       <p className="generating-status" aria-live="polite">
-        {progressText(progress, t)} · {fill(t['generating.elapsed'], { seconds })}
+        {[stage, progress || !stage ? progressText(progress, t) : null].filter(Boolean).join(' · ')} · {fill(t['generating.elapsed'], { seconds })}
       </p>
       <p className="muted">{t['generating.tip']}</p>
       <button type="button" onClick={onCancel}>

@@ -7,7 +7,7 @@ import { languageByCode } from '../settings/languages.ts'
 import { STRINGS, fill } from '../strings.ts'
 import { ErrorScreen } from './ErrorScreen.tsx'
 import { QuestionScreen } from './QuestionScreen.tsx'
-import { canSubmit } from './question.ts'
+import { canSubmit, fileProblem } from './question.ts'
 import { SettingsScreen } from './SettingsScreen.tsx'
 import { estimatedFraction, progressText } from './generation.ts'
 
@@ -98,7 +98,7 @@ describe('confronto dei servizi', () => {
     const html = renderToStaticMarkup(<SettingsScreen settings={DEFAULT_SETTINGS} strings={t} onSave={() => undefined} />)
     expect(html).toMatch(/<button[^>]*disabled[^>]*>Salva e continua/)
     expect(html).not.toContain('api-key')
-    expect(html.split(t['settings.nobody']).length - 1).toBe(5)
+    expect(html.split(t['settings.nobody']).length - 1).toBe(6)
   })
 
   it('con una chiave mostra il campo password, il link per crearla e chi fa cosa', () => {
@@ -119,34 +119,49 @@ describe('confronto dei servizi', () => {
 })
 
 describe('domanda', () => {
-  it('serve una domanda o un allegato', () => {
-    expect(canSubmit({ question: '  ', file: null })).toBe(false)
-    expect(canSubmit({ question: 'perché?', file: null })).toBe(true)
-    expect(canSubmit({ question: '', file: new File(['x'], 'a.png', { type: 'image/png' }) })).toBe(true)
+  const pdf = (name = 'appunti.pdf', size = 10) => new File([new Uint8Array(size)], name, { type: 'application/pdf' })
+  const chosen = (file: File, pages = '') => ({ file, pages })
+
+  it('serve una domanda o un allegato, e allegati validi', () => {
+    expect(canSubmit({ question: '  ', files: [] })).toBe(false)
+    expect(canSubmit({ question: 'perché?', files: [] })).toBe(true)
+    expect(canSubmit({ question: '', files: [chosen(new File(['x'], 'a.png', { type: 'image/png' }))] })).toBe(true)
+    expect(canSubmit({ question: 'q', files: [chosen(pdf(), '40-30')] })).toBe(false)
   })
 
-  const render = (provider: 'gemini' | 'groq', file: File | null) =>
+  it('controlla tipo, numero e dimensione degli allegati, e le pagine', () => {
+    expect(fileProblem([chosen(pdf(), '30–55')])).toBeNull()
+    expect(fileProblem([chosen(new File(['x'], 'a.docx', { type: 'application/msword' }))])).toEqual({ kind: 'type', name: 'a.docx' })
+    expect(fileProblem(Array.from({ length: 11 }, () => chosen(pdf())))).toEqual({ kind: 'count' })
+    const big = { file: { name: 'grande.pdf', type: 'application/pdf', size: 51 * 1048576 } as File, pages: '' }
+    expect(fileProblem([big])).toEqual({ kind: 'fileSize', name: 'grande.pdf', mb: 51 })
+    const half = { file: { name: 'm.pdf', type: 'application/pdf', size: 45 * 1048576 } as File, pages: '' }
+    expect(fileProblem([half, half, half])).toEqual({ kind: 'totalSize', mb: 135 })
+    expect(fileProblem([chosen(pdf('x.pdf'), 'tutte')])).toEqual({ kind: 'pages', name: 'x.pdf' })
+  })
+
+  const render = (provider: 'gemini' | 'groq', files: File[]) =>
     renderToStaticMarkup(
       <QuestionScreen
         strings={t}
         available={[{ provider, apiKey: 'k' }]}
-        initial={{ question: 'q', file, languageCode: 'it-IT', tutor: 'marta' }}
+        initial={{ question: 'q', files: files.map((f) => chosen(f)), languageCode: 'it-IT', tutor: 'marta' }}
         onSubmit={() => undefined}
         onOpenSettings={() => undefined}
         onBack={() => undefined}
       />,
     )
 
-  it('avvisa se il servizio non legge il PDF allegato', () => {
-    const pdf = new File(['x'], 'appunti.pdf', { type: 'application/pdf' })
-    expect(render('groq', pdf)).toContain(t['question.attachNoPdf'])
-    expect(render('gemini', pdf)).not.toContain(t['question.attachNoPdf'])
-    expect(render('gemini', pdf)).toContain('appunti.pdf')
+  it('accetta più file e chiede le pagine solo per i PDF', () => {
+    const html = render('gemini', [pdf('slide.pdf'), new File(['x'], 'lavagna.jpg', { type: 'image/jpeg' })])
+    expect(html).toContain('slide.pdf')
+    expect(html).toContain('lavagna.jpg')
+    expect(html).toContain('multiple')
+    expect(html.match(/class="pages-input"/g)).toHaveLength(1)
   })
 
-  it('accetta i PDF solo dai servizi che li leggono', () => {
-    expect(render('gemini', null)).toContain('application/pdf')
-    expect(render('groq', null)).toContain('accept="image/*"')
+  it('accetta i PDF anche con servizi che leggono solo immagini (le pagine diventano immagini)', () => {
+    expect(render('groq', [])).toContain('application/pdf')
   })
 })
 

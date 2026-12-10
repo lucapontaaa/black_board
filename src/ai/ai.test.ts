@@ -117,22 +117,39 @@ describe('nuovi tentativi e riserve', () => {
 
 // --- adattatori --------------------------------------------------------------------------------
 describe('Gemini', () => {
-  it('manda chiave, modello, schema e PDF, e legge testo e consumo', async () => {
+  it('manda chiave, modello e schema, e legge testo e consumo', async () => {
     const { fetch, calls } = fakeFetch(geminiOk(SAMPLE_LESSON))
     const ai = createAi({ provider: 'gemini', apiKey: ' chiave ' }, { transport: { fetch }, sleep: noSleep })
-    const result = await ai.generateLesson({ question: 'Cos’è un potenziale d’azione?', language: 'italiano', attachment: { mimeType: 'application/pdf', data: 'UERG' } })
+    const result = await ai.generateLesson({ question: 'Cos’è un potenziale d’azione?', language: 'italiano' })
 
     expect(calls[0].url).toBe(GEMINI_URL)
     expect(calls[0].headers['x-goog-api-key']).toBe('chiave')
     expect(calls[0].body).toMatchObject({ model: 'gemini-4-hydrogen', response_format: { mime_type: 'application/json' } })
-    expect(calls[0].body.input).toEqual([
-      { type: 'document', data: 'UERG', mime_type: 'application/pdf' },
-      { type: 'text', text: "Student's question: Cos’è un potenziale d’azione?" },
-    ])
+    expect(calls[0].body.input).toEqual([{ type: 'text', text: "Student's question: Cos’è un potenziale d’azione?" }])
     expect(String(calls[0].body.system_instruction)).toContain('Language of the speech and of everything written on the board: italiano.')
     expect(result.value).toEqual(SAMPLE_LESSON)
     expect(result.usage).toEqual({ input: 10, output: 20, thinking: 5 })
     expect(result.model).toBe('gemini-4-hydrogen')
+  })
+
+  it('legge un blocco di più file e dice quale parte del materiale è', async () => {
+    const { fetch, calls } = fakeFetch(geminiOk({ notes: 'Pagine 31–60: canali ionici.' }))
+    const ai = createAi({ provider: 'gemini', apiKey: 'k' }, { transport: { fetch }, sleep: noSleep })
+    const result = await ai.readMaterial({
+      question: 'q',
+      language: 'italiano',
+      part: 'slide.pdf, pagine 31–60 di 120',
+      attachments: [
+        { mimeType: 'application/pdf', data: 'UERG' },
+        { mimeType: 'image/jpeg', data: 'JPG' },
+      ],
+    })
+    expect(result.value).toBe('Pagine 31–60: canali ionici.')
+    expect((calls[0].body.input as unknown[]).slice(0, 2)).toEqual([
+      { type: 'document', data: 'UERG', mime_type: 'application/pdf' },
+      { type: 'image', data: 'JPG', mime_type: 'image/jpeg' },
+    ])
+    expect(String(calls[0].body.system_instruction)).toContain('ONE PART of a longer material (slide.pdf, pagine 31–60 di 120)')
   })
 
   it('con il modello migliore occupato usa quello di riserva', async () => {
@@ -162,19 +179,22 @@ describe('servizi compatibili OpenAI', () => {
   it('Groq: chiave Bearer, json_schema strict e immagine come data URL', async () => {
     const { fetch, calls } = fakeFetch(openAiOk(SAMPLE_LESSON))
     const ai = createAi({ provider: 'groq', apiKey: 'gsk' }, { transport: { fetch }, sleep: noSleep })
-    const result = await ai.generateLesson({ question: 'q', language: 'English', attachment: { mimeType: 'image/png', data: 'AAA' } })
+    const { fetch: f2, calls: c2 } = fakeFetch(openAiOk({ notes: 'appunti' }))
+    const reader = createAi({ provider: 'groq', apiKey: 'gsk' }, { transport: { fetch: f2 }, sleep: noSleep })
+    await reader.readMaterial({ question: 'q', language: 'English', attachments: [{ mimeType: 'image/png', data: 'AAA' }] })
+    const result = await ai.generateLesson({ question: 'q', language: 'English' })
     expect(calls[0].url).toBe('https://api.groq.com/openai/v1/chat/completions')
     expect(calls[0].headers.Authorization).toBe('Bearer gsk')
     expect(calls[0].body.response_format).toMatchObject({ type: 'json_schema', json_schema: { name: 'lesson', strict: true } })
-    const messages = calls[0].body.messages as { content: unknown }[]
-    expect(messages[1].content).toContainEqual({ type: 'image_url', image_url: { url: 'data:image/png;base64,AAA' } })
+    const readMessages = c2[0].body.messages as { content: unknown }[]
+    expect(readMessages[1].content).toContainEqual({ type: 'image_url', image_url: { url: 'data:image/png;base64,AAA' } })
     expect(result.usage).toEqual({ input: 7, output: 9 })
   })
 
   it('non manda i PDF e lo dice subito', async () => {
     const { fetch, calls } = fakeFetch()
     const ai = createAi({ provider: 'qwen', apiKey: 'k', model: 'qwen-plus' }, { transport: { fetch }, sleep: noSleep })
-    await expect(ai.generateLesson({ question: 'q', language: 'it', attachment: { mimeType: 'application/pdf', data: 'x' } })).rejects.toMatchObject({
+    await expect(ai.readMaterial({ question: 'q', language: 'it', attachments: [{ mimeType: 'application/pdf', data: 'x' }] })).rejects.toMatchObject({
       kind: 'unsupported',
     })
     expect(calls).toHaveLength(0)
@@ -224,7 +244,7 @@ describe('Claude', () => {
     prompt: 'domanda',
     schema: { type: 'object' },
     schemaName: 'lesson',
-    attachment: { mimeType: 'application/pdf', data: 'PDF' },
+    attachments: [{ mimeType: 'application/pdf', data: 'PDF' }],
   }
 
   it('usa l’output strutturato e manda il PDF come documento', async () => {

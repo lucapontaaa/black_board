@@ -79,6 +79,8 @@ export const MATERIAL_SCHEMA = {
 export interface MaterialInput {
   question: string
   language: string
+  /** Quale parte del materiale è questo blocco, per esempio "slide.pdf, pagine 31–60 di 120". */
+  part?: string
 }
 
 /** Un servizio legge PDF o foto e ne estrae appunti; un altro scrive poi la lezione. */
@@ -88,7 +90,11 @@ Write detailed notes in ${input.language} with everything needed to teach the st
 - the key facts, definitions, numbers, formulas (in plain text) and the order in which the material presents them;
 - every relevant figure or diagram described precisely: its parts, their labels, where they are relative to each other, arrows and what they mean, axes and curve shapes;
 - the material's own terminology, so the lesson matches the course.
-Do not explain or add anything that is not in the material. Do not shorten useful details: the tutor will not see the files.`
+Do not explain or add anything that is not in the material. Do not shorten useful details: the tutor will not see the files.${
+    input.part
+      ? `\nThis is ONE PART of a longer material (${input.part}): write the notes of this part only; the other parts are read separately and the notes are joined in order. With a question, still note briefly what this part contains even if it is not about the question.`
+      : ''
+  }`
   const prompt = `Student's question: ${input.question.trim() || '(none: cover the main content of the material)'}`
   return { system, prompt }
 }
@@ -116,6 +122,8 @@ export interface SideSheetInput {
   language: string
   /** Stile di insegnamento del Tutor. */
   tutorStyle?: string
+  /** Appunti del materiale dello Studente, se la lezione ne aveva. */
+  material?: string
 }
 
 export function sideSheetPrompts(input: SideSheetInput) {
@@ -130,6 +138,57 @@ SIDE SHEET (this request is not a full lesson)
 ${outline(input.lesson)}
 
 STEP NOT UNDERSTOOD: ${input.stepIndex + 1}
-THE STUDENT SAYS: ${input.message}`
+THE STUDENT SAYS: ${input.message}${input.material ? `\n\nNOTES FROM THE STUDENT'S MATERIAL (use its terminology):\n${input.material}` : ''}`
+  return { system, prompt }
+}
+
+// --- Appunti del materiale: argomenti e condensazione -------------------------------------------
+
+export const TOPICS_SCHEMA = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['topics'],
+  properties: {
+    topics: {
+      type: 'array',
+      description: '5 to 12 topics, in the order of the material.',
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['title', 'parts'],
+        properties: {
+          title: { type: 'string', description: 'Short topic title, in the language of the notes.' },
+          parts: { type: 'array', items: { type: 'integer' }, description: 'Numbers of the PARTS that cover this topic.' },
+        },
+      },
+    },
+  },
+} as const
+
+export interface NotesInput {
+  /** Appunti per parte, nell'ordine del materiale. */
+  parts: readonly { label: string; notes: string }[]
+  question: string
+  language: string
+}
+
+const numbered = (parts: NotesInput['parts']) => parts.map((p, i) => `PART ${i + 1} (${p.label})\n${p.notes}`).join('\n\n')
+
+/** Gli Argomenti di un materiale lungo, per lo Studente che non ha scritto una domanda. */
+export function topicsPrompts(input: NotesInput) {
+  const system = `You receive the study notes of a long course material, split into numbered parts.
+List the 5 to 12 main topics a student could ask a whiteboard lesson about, in the order of the material, in ${input.language}.
+Each topic must fit one lesson of 4 to 8 steps, and lists the numbers of the parts that cover it.`
+  return { system, prompt: numbered(input.parts) }
+}
+
+export const CONDENSED_SCHEMA = MATERIAL_SCHEMA
+
+/** Appunti troppo lunghi per la lezione: si condensano intorno alla domanda. */
+export function condensePrompts(input: NotesInput) {
+  const system = `You receive the study notes of a long course material, split into numbered parts, and the student's question.
+Condense them into notes for ONE whiteboard lesson on the question, in ${input.language}: keep every fact, definition, number, formula and figure description the lesson needs, with the course terminology; drop what is not about the question.
+Start each paragraph with the part it comes from, for example "(PART 3)".`
+  const prompt = `Student's question: ${input.question.trim() || '(none: keep the main content)'}\n\n${numbered(input.parts)}`
   return { system, prompt }
 }

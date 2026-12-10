@@ -1,9 +1,19 @@
 // Smista ogni richiesta al servizio IA più adatto fra quelli disponibili (vedi routing.ts).
-// Con un Allegato e due servizi diversi: il primo legge il materiale, il secondo scrive la lezione.
+// Il materiale si legge a blocchi con chi sa leggerlo; la lezione la scrive chi spiega meglio.
 import type { Lesson } from '../format/lesson.ts'
-import { createAi, type Ai, type Dependencies, type Evaluation, type Generated, type LessonRequest, type SideSheet } from './client.ts'
+import {
+  createAi,
+  type Ai,
+  type Dependencies,
+  type Evaluation,
+  type Generated,
+  type LessonRequest,
+  type MaterialBlockInput,
+  type SideSheet,
+  type Topic,
+} from './client.ts'
 import { AiError, errorFromThrown } from './errors.ts'
-import type { EvaluationInput, SideSheetInput } from './prompts.ts'
+import type { EvaluationInput, NotesInput, SideSheetInput } from './prompts.ts'
 import type { Quiz, Review, ReviewInput } from '../review/index.ts'
 import { PROVIDERS } from './providers.ts'
 import type { Progress } from './retry.ts'
@@ -25,7 +35,12 @@ export interface RouterOptions {
 export type Routed<T> = Generated<T> & { provider: ProviderId }
 
 export interface Router {
+  /** Scrive la Lezione dalla domanda e dagli Appunti del materiale già estratti. */
   generateLesson(input: LessonRequest, options?: RouterOptions): Promise<Routed<Lesson>>
+  /** Legge un blocco del materiale (tutti PDF o tutte immagini) con un servizio che sa leggerlo. */
+  readMaterial(input: MaterialBlockInput, options?: RouterOptions): Promise<Routed<string>>
+  topics(input: NotesInput, options?: RouterOptions): Promise<Routed<Topic[]>>
+  condenseNotes(input: NotesInput, options?: RouterOptions): Promise<Routed<string>>
   evaluateAnswer(input: EvaluationInput, options?: RouterOptions): Promise<Routed<Evaluation>>
   sideSheet(input: SideSheetInput, options?: RouterOptions): Promise<Routed<SideSheet>>
   review(input: ReviewInput, options?: RouterOptions): Promise<Routed<Review>>
@@ -89,28 +104,25 @@ export function createRouter(available: readonly ProviderAccess[], deps: Depende
   }
 
   return {
-    async generateLesson(input, options = {}) {
-      const writers = route('lesson', available)
-      const attachment = input.attachment
-      if (!attachment) return attempt('lesson', writers, (ai, o) => ai.generateLesson(input, o), options)
+    generateLesson(input, options = {}) {
+      return attempt('lesson', route('lesson', available), (ai, o) => ai.generateLesson(input, o), options)
+    },
 
-      const readers = route('material', available, attachment.mimeType)
+    async readMaterial(input, options = {}) {
+      const type = input.attachments[0]?.mimeType
+      const readers = route('material', available, type).filter((a) => input.attachments.every((f) => canRead(a.provider, f.mimeType)))
       if (readers.length === 0) {
         throw new AiError('unsupported', 'Nessuno dei tuoi servizi legge questo tipo di file: aggiungi la chiave di Gemini o di Claude.')
       }
-      if (!needsSeparateReading(available, attachment.mimeType)) {
-        // lo stesso servizio legge e scrive: una sola richiesta, con l'Allegato
-        const both = writers.filter((w) => canRead(w.provider, attachment.mimeType))
-        return attempt('lesson', both, (ai, o) => ai.generateLesson(input, o), options)
-      }
-      const notes = await attempt('material', readers, (ai, o) => ai.readMaterial({ ...input, attachment }, o), options)
-      const lesson = await attempt(
-        'lesson',
-        writers,
-        (ai, o) => ai.generateLesson({ ...input, attachment: undefined, material: notes.value }, o),
-        options,
-      )
-      return { ...lesson, seconds: Math.round((notes.seconds + lesson.seconds) * 10) / 10 }
+      return attempt('material', readers, (ai, o) => ai.readMaterial(input, o), options)
+    },
+
+    topics(input, options = {}) {
+      return attempt('notes', route('notes', available), (ai, o) => ai.topics(input, o), options)
+    },
+
+    condenseNotes(input, options = {}) {
+      return attempt('notes', route('notes', available), (ai, o) => ai.condenseNotes(input, o), options)
     },
 
     evaluateAnswer(input, options = {}) {

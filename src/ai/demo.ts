@@ -42,9 +42,12 @@ $('go').onclick = async () => {
   status.textContent = 'Preparo la lezione…'
   try {
     const file = $<HTMLInputElement>('file').files?.[0]
-    const attachment = file ? await fileToAttachment(file) : undefined
+    const question = $<HTMLTextAreaElement>('question').value
+    const material = file
+      ? (await ai.readMaterial({ question, language, attachments: [await fileToAttachment(file)] })).value
+      : undefined
     const result = await ai.generateLesson(
-      { question: $<HTMLTextAreaElement>('question').value, language, attachment },
+      { question, language, material },
       {
         onProgress: (p) => {
           status.textContent =

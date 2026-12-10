@@ -18,7 +18,7 @@ describe('lezioni di classe nella repo', () => {
     expect(parts, 'il file va dentro lezioni/<materia>/').toHaveLength(4)
     expect(CLASS_CATALOG.subjects.some((s) => s.id === parts[2]), `la materia "${parts[2]}" non ha materia.json`).toBe(true)
     const record = importLesson(content)
-    expect(record.attachment, 'le lezioni di classe non hanno allegato: esportala senza').toBeNull()
+    expect(record.attachments, 'le lezioni di classe non hanno allegato: esportala senza').toEqual([])
   })
 
   it('il catalogo elenca ogni file', () => {

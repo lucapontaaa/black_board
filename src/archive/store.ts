@@ -1,5 +1,5 @@
 // Archivio delle lezioni nel browser (IndexedDB), con una versione in memoria per i test.
-import type { LessonRecord } from './record.ts'
+import { normalizeRecord, type LessonRecord } from './record.ts'
 
 export interface LessonStore {
   /** Dalla più recente. */
@@ -48,11 +48,12 @@ export class IndexedDbStore implements LessonStore {
 
   async list(): Promise<LessonRecord[]> {
     const all = await done((await this.store('readonly')).getAll() as IDBRequest<LessonRecord[]>)
-    return all.sort(newestFirst)
+    return all.map(normalizeRecord).sort(newestFirst)
   }
 
   async get(id: string): Promise<LessonRecord | undefined> {
-    return done((await this.store('readonly')).get(id) as IDBRequest<LessonRecord | undefined>)
+    const record = await done((await this.store('readonly')).get(id) as IDBRequest<LessonRecord | undefined>)
+    return record && normalizeRecord(record)
   }
 
   async put(record: LessonRecord): Promise<void> {

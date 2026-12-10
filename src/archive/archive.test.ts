@@ -14,7 +14,8 @@ const record = (fields: Partial<LessonRecord> = {}): LessonRecord => ({
   lesson: structuredClone(SAMPLE_LESSON),
   provider: 'claude',
   model: 'claude-opus-5-5',
-  attachment: { mimeType: 'application/pdf', name: 'slide.pdf', data: 'UERGLTEuNA==' },
+  attachments: [{ mimeType: 'application/pdf', name: 'slide.pdf', data: 'UERGLTEuNA==' }],
+  materialNotes: { parts: [{ label: 'slide.pdf, pagine 1–30 di 40', notes: 'Canali del sodio.' }] },
   review: null,
   ...fields,
 })
@@ -50,9 +51,22 @@ describe('file di lezione', () => {
 
   it('l’allegato si include solo se richiesto', () => {
     const file = JSON.parse(exportLesson(record(), false)) as Record<string, unknown>
-    expect(file.attachment).toBeUndefined()
+    expect(file.attachments).toBeUndefined()
     expect(file).toMatchObject({ kind: 'black_board.lesson', version: FORMAT_VERSION, title: SAMPLE_LESSON.title, model: 'claude-opus-5-5' })
-    expect(importLesson(exportLesson(record(), false)).attachment).toBeNull()
+    const back = importLesson(exportLesson(record(), false))
+    expect(back.attachments).toEqual([])
+    // gli appunti viaggiano sempre: chi importa può rispiegare senza i file
+    expect(back.materialNotes).toEqual(record().materialNotes)
+  })
+
+  it('legge i file di prima, con un solo allegato', () => {
+    const old = JSON.parse(exportLesson(record(), true)) as Record<string, unknown>
+    old.attachment = (old.attachments as unknown[])[0]
+    delete old.attachments
+    delete old.materialNotes
+    const back = importLesson(JSON.stringify(old))
+    expect(back.attachments).toEqual([{ mimeType: 'application/pdf', name: 'slide.pdf', data: 'UERGLTEuNA==' }])
+    expect(back.materialNotes).toBeUndefined()
   })
 
   it('rifiuta file che non sono lezioni, con un messaggio chiaro', () => {
@@ -71,7 +85,8 @@ describe('file di lezione', () => {
 
   it('calcola la dimensione dell’allegato dal base64', () => {
     expect(attachmentBytes(record())).toBe(7) // "PDF-1.4"
-    expect(attachmentBytes(record({ attachment: null }))).toBe(0)
+    expect(attachmentBytes(record({ attachments: [] }))).toBe(0)
+    expect(attachmentBytes(record({ attachments: [record().attachments[0], record().attachments[0]] }))).toBe(14)
   })
 })
 

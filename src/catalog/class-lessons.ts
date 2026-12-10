@@ -14,5 +14,5 @@ export async function loadClassLesson(path: string, fetchFn: typeof fetch = fetc
   const response = await fetchFn(url)
   if (!response.ok) throw new Error(`Non riesco a scaricare la lezione (errore ${response.status}).`)
   const record = importLesson(await response.text())
-  return { ...record, id: classRecordId(path), attachment: null }
+  return { ...record, id: classRecordId(path), attachments: [] }
 }

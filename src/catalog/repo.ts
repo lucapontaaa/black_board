@@ -15,5 +15,5 @@ export const proposeUrl = (subject: string, fileName: string) =>
 
 /** Una Lezione da proporre alla classe: niente Allegato e niente punteggi personali. */
 export function forClass(record: LessonRecord): LessonRecord {
-  return { ...record, attachment: null, review: record.review ? { ...record.review, progress: { ...EMPTY_PROGRESS } } : record.review }
+  return { ...record, attachments: [], review: record.review ? { ...record.review, progress: { ...EMPTY_PROGRESS } } : record.review }
 }

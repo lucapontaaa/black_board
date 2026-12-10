@@ -16,7 +16,8 @@ export interface CompletionRequest {
   model: string
   system: string
   prompt: string
-  attachment?: Attachment
+  /** File da leggere insieme al prompt: tutti PDF oppure tutte immagini (un blocco del materiale). */
+  attachments?: readonly Attachment[]
   schema: Readonly<Record<string, unknown>>
   /** Nome breve dello schema (richiesto dai servizi compatibili OpenAI). */
   schemaName: string
