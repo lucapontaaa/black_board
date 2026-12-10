@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { FILL, INK } from '../board/ops.ts'
+import { estimateTextBox, rectsOverlap } from '../board/geometry.ts'
+import { figureById } from '../figures/index.ts'
 import {
   DRAWING_TYPES,
   LESSON_SCHEMA,
@@ -339,6 +341,71 @@ describe('figure e parti', () => {
 
   it('il prompt elenca la Libreria', () => {
     expect(systemPrompt('italiano')).toContain('- brain-sagittal: Brain, midsagittal section')
+  })
+})
+
+// --- Le schermate segnalate: frecce a occhio sul cervello e scritte sovrapposte ------------------
+describe('niente disegni a occhio sopra le figure', () => {
+  const speech = 'Ecco il lobo frontale e il solco centrale.'
+  // cervello laterale a destra: x 7–15 unità, y ≈ 2.6–8.2
+  const brainStep = (...more: Partial<Drawing>[]) =>
+    step({ speech, drawings: [drawing({ type: 'figure', at: 'lobo', text: 'brain-lateral', x: 7, y: 2.6, w: 8 }), ...more.map(drawing)] })
+  const ops = (...more: Partial<Drawing>[]) => toPlayable(lesson(brainStep(...more))).lesson.steps[0].ops.map((o) => o.op)
+  const brainPoint = (x: number, y: number) => [(7 + (x * 8) / 1000) * 100, (2.6 + (y * 8) / 1000) * 100]
+
+  it('un’etichetta senza target trova la parte dal suo testo, anche con un altro nome della parte', () => {
+    const arrows = ops(
+      { type: 'label', at: 'solco', text: 'CENTRAL SULCUS', x: 1, y: 1, x2: 13, y2: 1 },
+      { type: 'label', at: 'solco', text: 'PRIMARY MOTOR CORTEX', x: 1, y: 3, x2: 9, y2: 6 },
+      { type: 'label', at: 'solco', text: "AREA DI BROCA", x: 1, y: 6, x2: 8, y2: 5 },
+    ).filter((o) => o.type === 'arrow')
+    const parts = figureById('brain-lateral')!.parts
+    const anchor = (id: string) => brainPoint(...(parts.find((p) => p.id === id)!.anchor as [number, number]))
+    expect(arrows.map((a) => a.type === 'arrow' && a.to.map(Math.round))).toEqual(
+      ['central-sulcus', 'precentral-gyrus', 'broca-area'].map((id) => anchor(id).map(Math.round)),
+    )
+  })
+
+  it('frecce, linee ed ellissi tirate a occhio dentro la figura si tolgono; quelle fuori restano', () => {
+    const l = lesson(
+      brainStep(
+        { type: 'arrow', at: 'solco', x: 14, y: 0.5, x2: 10, y2: 4 },
+        { type: 'curve', at: 'solco', points: [{ x: 10.5, y: 3 }, { x: 10, y: 6 }, { x: 9.8, y: 8.4 }] },
+        { type: 'ellipse', at: 'solco', x: 8.5, y: 5, w: 1, h: 1 },
+        { type: 'arrow', at: 'solco', x: 1, y: 1, x2: 4, y2: 1 },
+      ),
+    )
+    const kinds = toPlayable(l).lesson.steps[0].ops.map((o) => o.op.type)
+    expect(kinds).toEqual(['sketch', 'arrow'])
+    expect(messages(l).filter((m) => m.includes('sopra una figura'))).toHaveLength(3)
+  })
+
+  it('un’etichetta senza parte che punta dentro la figura resta scritta, senza freccia', () => {
+    const l = lesson(brainStep({ type: 'label', at: 'solco', text: 'CORTECCIA INSULARE', x: 1, y: 4, x2: 9, y2: 5 }))
+    expect(toPlayable(l).lesson.steps[0].ops.map((o) => o.op.type)).toEqual(['sketch', 'text'])
+    expect(messages(l)).toContain('Etichetta "CORTECCIA INSULARE": la freccia puntava a caso dentro una figura, tolta.')
+  })
+
+  it('la scritta della graffa non copre l’elenco: se dopo la punta c’è testo, va prima della graffa', () => {
+    const l = lesson(
+      step({
+        speech: 'Le funzioni esecutive.',
+        drawings: [
+          drawing({ at: 'funzioni', text: 'WORKING MEMORY', x: 2.5, y: 2 }),
+          drawing({ at: 'funzioni', text: 'DECISION MAKING', x: 2.5, y: 3 }),
+          drawing({ at: 'funzioni', text: 'ABSTRACT REASONING', x: 2.5, y: 4 }),
+          drawing({ type: 'brace', at: 'esecutive.', text: 'EXECUTIVE', x: 2, y: 1.6, y2: 4.4 }),
+        ],
+      }),
+    )
+    const texts = toPlayable(l).lesson.steps[0].ops.map((o) => o.op).filter((o) => o.type === 'text')
+    const executive = texts.find((t) => t.type === 'text' && t.text === 'EXECUTIVE')!
+    if (executive.type !== 'text') throw new Error()
+    const box = estimateTextBox(executive.x, executive.y, executive.text, executive.size)
+    for (const t of texts) {
+      if (t === executive || t.type !== 'text') continue
+      expect(rectsOverlap(box, estimateTextBox(t.x, t.y, t.text, t.size)), t.text).toBe(false)
+    }
   })
 })
 
