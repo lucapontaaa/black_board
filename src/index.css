@@ -94,6 +94,7 @@ body {
 .page button:not(.link-button),
 .page input[type='text'],
 .page input[type='password'],
+.page input[type='search'],
 .page select,
 .page textarea {
   font: inherit;

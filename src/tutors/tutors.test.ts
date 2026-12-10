@@ -29,6 +29,14 @@ describe('Tutor', () => {
     expect(voicesForTutor(tutorById('marta'), voices, 'it-IT').map((x) => x.name).slice(0, 2)).toEqual(['Alice', 'Federica'])
   })
 
+  it('senza Luca, Paola e Federica i Tutor restano distinti e Leo resta maschile', () => {
+    const voices = rankVoices(['Alice', 'Eddy', 'Flo', 'Grandpa', 'Reed', 'Sandy', 'Shelley'].map((n) => v(n)), 'it-IT')
+    const first = (id: string) => voicesForTutor(tutorById(id), voices, 'it-IT')[0].name
+    expect(first('leo')).toBe('Reed')
+    expect(first('marta')).toBe('Alice')
+    expect(first('sara')).toBe('Shelley')
+  })
+
   it('una voce di alta qualità vince su una preferita normale: prima la fluidità', () => {
     const voices = rankVoices([v('Luca'), v('Federica (Premium)'), v('Luca (Enhanced)')], 'it-IT')
     expect(voicesForTutor(tutorById('leo'), voices, 'it-IT').map((x) => x.name)).toEqual(['Luca (Enhanced)', 'Federica (Premium)', 'Luca'])

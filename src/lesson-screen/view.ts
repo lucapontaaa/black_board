@@ -4,7 +4,8 @@ import type { PlayerState } from '../player/index.ts'
 export type PlanItemState = 'current' | 'done' | 'todo'
 
 export function planItemState(index: number, state: PlayerState): PlanItemState {
-  if (index === state.step) return 'current'
+  // a lezione finita anche l'ultimo passo è fatto
+  if (index === state.step) return state.status === 'finished' ? 'done' : 'current'
   return state.doneSteps.includes(index) ? 'done' : 'todo'
 }
 

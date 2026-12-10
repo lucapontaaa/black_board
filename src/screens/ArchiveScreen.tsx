@@ -1,6 +1,6 @@
 // "Le mie lezioni": lezioni salvate nel browser, da riaprire, esportare, importare o eliminare.
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { attachmentBytes, exportLesson, fileName, FILE_EXTENSION, importLesson, type LessonRecord, type LessonStore } from '../archive/index.ts'
+import { attachmentBytes, exportLesson, fileName, FILE_EXTENSION, importLesson, sameLesson, type LessonRecord, type LessonStore } from '../archive/index.ts'
 import type { Subject } from '../catalog/catalog.ts'
 import { forClass, proposeUrl } from '../catalog/repo.ts'
 import { languageByCode } from '../settings/languages.ts'
@@ -51,6 +51,10 @@ export function ArchiveScreen({ strings: t, store, onOpen, onReview, subjects = 
   const importFile = async (file: File) => {
     try {
       const record = importLesson(await file.text())
+      if ((records ?? (await store.list())).some((r) => sameLesson(r, record))) {
+        setMessage({ text: fill(t['archive.alreadyThere'], { title: record.lesson.title }), error: false })
+        return
+      }
       await store.put(record)
       setMessage({ text: fill(t['archive.imported'], { title: record.lesson.title }), error: false })
       await refresh()

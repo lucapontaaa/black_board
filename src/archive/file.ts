@@ -71,6 +71,17 @@ export function fileName(title: string): string {
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null
 const text = (v: unknown) => (typeof v === 'string' ? v : '')
 
+/** La stessa lezione: stessa Domanda e stessi passi (per non importare due volte lo stesso file). */
+export function sameLesson(a: Pick<LessonRecord, 'question' | 'lesson'>, b: Pick<LessonRecord, 'question' | 'lesson'>): boolean {
+  return a.question === b.question && canonical(a.lesson) === canonical(b.lesson)
+}
+
+/** JSON con le chiavi in ordine: due oggetti uguali danno lo stesso testo anche se costruiti in modo diverso. */
+const canonical = (v: unknown): string =>
+  JSON.stringify(v, (_, x: unknown) =>
+    isRecord(x) && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1))) : x,
+  )
+
 /** Legge un file di lezione e ne fa un nuovo elemento dell'Archivio. */
 export function importLesson(content: string, now = Date.now()): LessonRecord {
   let data: unknown

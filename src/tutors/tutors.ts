@@ -15,13 +15,16 @@ export interface Tutor {
   style: string
 }
 
+// Voci preferite in ordine. Dopo quelle di qualità vengono le voci di sistema che macOS ha quasi sempre
+// (Reed, Eddy, Flo, Shelley…): così Leo resta una voce maschile e i tre Tutor restano distinti anche
+// sui Mac dove Luca, Paola o Federica non sono installate.
 export const TUTORS: readonly Tutor[] = [
   {
     id: 'marta',
     name: 'Marta',
     emoji: '📐',
     rate: 0.97,
-    voices: { it: ['Alice', 'Federica', 'Emma'], en: ['Samantha', 'Karen', 'Serena'] },
+    voices: { it: ['Alice', 'Federica', 'Emma', 'Flo', 'Sandy'], en: ['Samantha', 'Karen', 'Serena', 'Flo', 'Sandy'] },
     style:
       'You are Marta, a RIGOROUS tutor. You give precise definitions and the correct terminology, you build the topic in a clear logical order and you state exactly what holds and under which conditions. Warm but exact.',
   },
@@ -30,7 +33,7 @@ export const TUTORS: readonly Tutor[] = [
     name: 'Leo',
     emoji: '💡',
     rate: 1.0,
-    voices: { it: ['Luca'], en: ['Daniel', 'Evan', 'Nathan'] },
+    voices: { it: ['Luca', 'Reed', 'Eddy', 'Rocko'], en: ['Daniel', 'Evan', 'Nathan', 'Aaron', 'Reed', 'Eddy'] },
     style:
       'You are Leo, an INTUITIVE tutor. You start from an everyday analogy or a concrete example and only then reach the formal idea, so the student first sees WHY it works. Friendly and curious.',
   },
@@ -39,7 +42,7 @@ export const TUTORS: readonly Tutor[] = [
     name: 'Sara',
     emoji: '🎯',
     rate: 1.03,
-    voices: { it: ['Paola', 'Silvia'], en: ['Ava', 'Zoe', 'Moira'] },
+    voices: { it: ['Paola', 'Silvia', 'Shelley', 'Sandy'], en: ['Ava', 'Zoe', 'Moira', 'Shelley', 'Sandy'] },
     style:
       'You are Sara, an ESSENTIAL tutor. You go straight to the concepts that matter for the exam, with few steps and no digressions, and you point out the classic mistakes to avoid. Calm and to the point.',
   },
