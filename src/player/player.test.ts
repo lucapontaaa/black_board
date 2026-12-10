@@ -105,36 +105,53 @@ describe('frasi e parole', () => {
 })
 
 describe('sincronia voce e disegno', () => {
-  it('parla una frase alla volta e disegna quando la voce arriva alla parola', async () => {
-    const player = makePlayer()
+  it('dice tutto il passo in un solo enunciato e disegna quando la voce arriva alla parola', async () => {
+    const player = makePlayer({ rate: 1.03 })
     player.start()
     await flush()
-    expect(speaker.last.text).toBe('Il sodio entra. ')
-    expect(speaker.last.options.lang).toBe('it-IT')
+    expect(speaker.last.text).toBe(S0)
+    expect(speaker.last.options).toMatchObject({ lang: 'it-IT', rate: 1.03 })
     expect(board.drawn).toEqual(['A'])
 
     speaker.reach('entra')
     expect(board.drawn).toEqual(['A', 'B'])
     expect(player.state).toMatchObject({ status: 'speaking', word: 'entra', sync: 'boundary' })
 
-    speaker.end()
-    await flush()
-    expect(speaker.last.text).toBe('Poi il potassio esce.')
     speaker.reach('potassio')
     expect(board.drawn).toEqual(['A', 'B', 'C'])
     expect(player.state.charIndex).toBe(S0.indexOf('potassio'))
+    expect(speaker.spoken).toHaveLength(1)
   })
 
-  it('senza eventi parola per parola stima la posizione dal tempo', async () => {
+  it('senza eventi parola per parola stima la posizione dal tempo e poi passa a una frase alla volta', async () => {
     const player = makePlayer()
     player.start()
     await flush()
     await vi.advanceTimersByTimeAsync(2000)
     expect(player.state.sync).toBe('estimate')
     expect(board.drawn).toContain('B')
-    // la stima non va oltre la frase in corso
+    expect(player.state.charIndex).toBeLessThanOrEqual(S0.length)
+
+    // la voce non manda eventi: da ora una frase alla volta, così la stima si riallinea a ogni frase
+    player.jumpTo(0)
+    await flush()
+    expect(speaker.last.text).toBe('Il sodio entra. ')
+    await vi.advanceTimersByTimeAsync(3000)
     expect(player.state.charIndex).toBeLessThanOrEqual(16)
-    expect(board.drawn).not.toContain('C')
+    speaker.end()
+    await flush()
+    expect(speaker.last.text).toBe('Poi il potassio esce.')
+  })
+
+  it('una voce nuova si riprova in un enunciato solo', async () => {
+    const player = makePlayer()
+    player.start()
+    await flush()
+    await vi.advanceTimersByTimeAsync(2000)
+    player.setVoice('it-IT', { name: 'Alice', lang: 'it-IT', localService: true })
+    player.jumpTo(0)
+    await flush()
+    expect(speaker.last.text).toBe(S0)
   })
 
   it('a fine parlato completa i disegni rimasti', async () => {
@@ -157,6 +174,30 @@ describe('modalità', () => {
     await vi.advanceTimersByTimeAsync(500)
     expect(player.state).toMatchObject({ step: 1, status: 'speaking' })
     expect(speaker.last.text).toBe(S1)
+  })
+
+  it('continua: non aspetta che la Lavagna finisca di disegnare', async () => {
+    board.settled = () => new Promise<void>(() => undefined) // un disegno lungo che non finisce mai
+    const player = makePlayer()
+    player.start()
+    await flush()
+    await finishSpeech(player)
+    await vi.advanceTimersByTimeAsync(300)
+    expect(player.state).toMatchObject({ step: 1, status: 'speaking' })
+  })
+
+  it('continua: prima di una Domanda socratica aspetta la Lavagna', async () => {
+    let done = () => undefined as void
+    board.settled = () => new Promise<void>((resolve) => (done = resolve))
+    const player = makePlayer({ socratic: true })
+    player.start()
+    await flush()
+    await finishSpeech(player)
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(player.state).toMatchObject({ step: 0, status: 'drawing' })
+    done()
+    await vi.advanceTimersByTimeAsync(300)
+    expect(player.state).toMatchObject({ step: 1, status: 'socratic' })
   })
 
   it('interattiva: si ferma a fine passo e riparte con Avanti', async () => {
@@ -238,7 +279,7 @@ describe('pausa, ripresa e salti', () => {
     player.resume()
     await flush()
     expect(board.log).toContain('resume')
-    expect(speaker.last.text).toBe('sodio entra. ')
+    expect(speaker.last.text).toBe('sodio entra. Poi il potassio esce.')
     speaker.reach('entra')
     expect(player.state.charIndex).toBe(S0.indexOf('entra'))
   })

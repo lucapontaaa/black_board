@@ -2,6 +2,7 @@
 import { useState } from 'react'
 import { ACCEPTED_TYPES, PROVIDERS, assignments, canRead, type ProviderAccess } from '../ai/index.ts'
 import { LESSON_LANGUAGES } from '../settings/languages.ts'
+import { TUTORS, type TutorId } from '../tutors/index.ts'
 import type { Strings } from '../strings.ts'
 
 import { canSubmit, type QuestionInput } from './question.ts'
@@ -82,6 +83,25 @@ export function QuestionScreen({ strings: t, available, initial, error, onSubmit
               </option>
             ))}
           </select>
+
+          <span className="label" id="question-tutor">{t['question.tutor']}</span>
+          <div className="tutor-choice" role="radiogroup" aria-labelledby="question-tutor">
+            {TUTORS.map((tutor) => (
+              <label key={tutor.id} className={input.tutor === tutor.id ? 'tutor-card selected' : 'tutor-card'}>
+                <input
+                  type="radio"
+                  name="tutor"
+                  value={tutor.id}
+                  checked={input.tutor === tutor.id}
+                  onChange={() => setInput({ ...input, tutor: tutor.id as TutorId })}
+                />
+                <strong>
+                  {tutor.emoji} {tutor.name}
+                </strong>
+                <span>{t[`tutor.${tutor.id}.desc`]}</span>
+              </label>
+            ))}
+          </div>
 
           <span className="label">{t['question.service']}</span>
           <p className="field-note">

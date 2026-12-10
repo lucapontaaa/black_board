@@ -76,6 +76,8 @@ export interface LessonRequest {
   question: string
   /** Nome della lingua, per esempio "italiano" o "English". */
   language: string
+  /** Stile di insegnamento del Tutor, da aggiungere al prompt. */
+  tutorStyle?: string
   attachment?: Attachment
   /** Appunti già estratti dal materiale da un altro servizio (al posto dell'Allegato). */
   material?: string
@@ -124,7 +126,7 @@ export function createAi(settings: AiSettings, deps: Dependencies = {}) {
       const prompt = question + material + previous
       return run(
         false,
-        { system: systemPrompt(input.language), prompt, schema: LESSON_SCHEMA, schemaName: 'lesson', attachment: input.attachment },
+        { system: systemPrompt(input.language, input.tutorStyle), prompt, schema: LESSON_SCHEMA, schemaName: 'lesson', attachment: input.attachment },
         (json) => readLesson(json),
         options,
       )

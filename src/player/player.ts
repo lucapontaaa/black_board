@@ -37,6 +37,8 @@ export interface PlayerOptions {
   /** Codice lingua della voce, per esempio "it-IT". */
   lang: string
   voice?: VoiceInfo | null
+  /** Velocità del parlato del Tutor (1 = normale). */
+  rate?: number
   mode?: PlayerMode
   socratic?: boolean
   onState?: (state: PlayerState) => void
@@ -47,8 +49,8 @@ export interface PlayerOptions {
 export const CHARS_PER_MS = 0.014
 /** Dopo quanto silenzio di eventi si passa alla stima. */
 export const BOUNDARY_TIMEOUT_MS = 1500
-/** Pausa tra un passo e il successivo in modalità continua. */
-export const STEP_GAP_MS = 500
+/** Respiro tra un passo e il successivo in modalità continua (la Lavagna intanto finisce di disegnare). */
+export const STEP_GAP_MS = 300
 
 export class Player {
   private readonly board: BoardSurface
@@ -58,6 +60,12 @@ export class Player {
   private readonly now: () => number
   private lang: string
   private voice: VoiceInfo | null
+  private rate: number
+  /**
+   * Se la voce manda gli eventi parola per parola: con gli eventi il Tutor dice tutto il passo in un
+   * solo enunciato (intonazione naturale); senza, frase per frase, così la stima si riallinea a ogni frase.
+   */
+  private boundaries: 'unknown' | 'yes' | 'no' = 'unknown'
   private s: PlayerState
   /** Aumenta a ogni interruzione: i callback di una generazione vecchia vengono ignorati. */
   private generation = 0
@@ -76,6 +84,7 @@ export class Player {
     this.now = options.now ?? (() => performance.now())
     this.lang = options.lang
     this.voice = options.voice ?? null
+    this.rate = options.rate ?? 1
     this.s = {
       step: -1,
       status: 'ready',
@@ -154,6 +163,7 @@ export class Player {
   }
 
   setVoice(lang: string, voice: VoiceInfo | null): void {
+    if (voice?.name !== this.voice?.name) this.boundaries = 'unknown' // un'altra voce può comportarsi diversamente
     this.lang = lang
     this.voice = voice
   }
@@ -200,7 +210,10 @@ export class Player {
     await this.speakStep(0)
   }
 
-  /** Parla il passo corrente dal carattere `from` in poi, una frase alla volta. */
+  /**
+   * Parla il passo corrente dal carattere `from` in poi: tutto in un enunciato se la voce manda gli
+   * eventi parola per parola, altrimenti una frase alla volta.
+   */
   private async speakStep(from: number): Promise<void> {
     const g = ++this.generation
     this.clearTimers()
@@ -214,29 +227,35 @@ export class Player {
 
     let lastProgress = this.now()
     let segmentStart = from
+    let segmentEnd = step.speech.length
     let segmentT0 = this.now()
+    let heard = false // eventi ricevuti nell'enunciato in corso
 
     this.fallback = setInterval(() => {
       if (g !== this.generation || this.now() - lastProgress < BOUNDARY_TIMEOUT_MS) return
-      const end = sentenceEnd(step.speech, segmentStart)
-      const ci = Math.min(end, segmentStart + Math.round((this.now() - segmentT0) * CHARS_PER_MS))
+      if (!heard && this.boundaries === 'unknown') this.boundaries = 'no' // dal prossimo enunciato, frase per frase
+      const ci = Math.min(segmentEnd, segmentStart + Math.round((this.now() - segmentT0) * CHARS_PER_MS))
       if (ci > this.s.charIndex) this.progress(ci, 'estimate')
     }, 250)
 
-    const speakSentence = (start: number) => {
-      const end = sentenceEnd(step.speech, start)
+    const speakFrom = (start: number) => {
+      const end = this.boundaries === 'no' ? sentenceEnd(step.speech, start) : step.speech.length
       segmentStart = start
+      segmentEnd = end
       segmentT0 = this.now()
       lastProgress = segmentT0
-      this.speaker.speak(step.speech.slice(start, end), { lang: this.lang, voice: this.voice }, {
+      heard = false
+      this.speaker.speak(step.speech.slice(start, end), { lang: this.lang, voice: this.voice, rate: this.rate }, {
         onBoundary: (c) => {
           if (g !== this.generation) return
+          heard = true
+          this.boundaries = 'yes'
           lastProgress = this.now()
           this.progress(start + c, 'boundary')
         },
         onEnd: () => {
           if (g !== this.generation) return
-          if (end < step.speech.length) speakSentence(end)
+          if (end < step.speech.length) speakFrom(end)
           else void this.finishStep(g)
         },
         onError: () => {
@@ -246,7 +265,7 @@ export class Player {
         },
       })
     }
-    speakSentence(from)
+    speakFrom(from)
   }
 
   private progress(charIndex: number, sync: SyncSource): void {
@@ -270,12 +289,19 @@ export class Player {
     const i = this.s.step
     const step = this.currentStep
     this.reach(Number.POSITIVE_INFINITY)
+    const isLast = i === this.lesson.steps.length - 1
+    const next = this.lesson.steps[i + 1]
+    const nextAsks = next !== undefined && this.s.socratic && next.key !== null && !this.revealed.has(i + 1)
+    // il Tutor non aspetta la Lavagna: si ferma solo dove serve (fine, domande, modalità interattiva)
+    const flows = this.s.mode === 'continuous' && !step.endsWithQuestion && !isLast && !nextAsks
     this.set({ status: 'drawing', charIndex: step.speech.length, word: '' })
-    await this.board.settled()
-    if (g !== this.generation) return
+    if (!flows) {
+      await this.board.settled()
+      if (g !== this.generation) return
+    }
     this.set({ doneSteps: [...new Set([...this.s.doneSteps, i])] })
     if (step.endsWithQuestion) return this.set({ status: 'question' })
-    if (i === this.lesson.steps.length - 1) return this.set({ status: 'finished' })
+    if (isLast) return this.set({ status: 'finished' })
     if (this.s.mode === 'interactive') return this.set({ status: 'waiting' })
     this.nextStepTimer = setTimeout(() => {
       if (g === this.generation) void this.playStep(i + 1)

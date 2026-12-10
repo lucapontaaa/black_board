@@ -25,11 +25,24 @@ const EXAMPLE = `{"title":"Il neurone","steps":[
   {"type":"text","at":"trasmette.","text":"TRASMETTE","color":"green","x":11.6,"y":7.6},
   {"type":"brace","at":"trasmette.","text":"FUNZIONI","color":"green","x":13.8,"y":6.0,"y2":7.8}]}]}`
 
-/** @param language nome della lingua della lezione, per esempio "italiano" o "English". */
-export function systemPrompt(language: string): string {
+/**
+ * Regole del Parlato: il testo viene letto da una voce sintetica, quindi va scritto per l'orecchio.
+ * Valgono per tutto ciò che il Tutor dice (lezione, Foglio volante, risposte socratiche).
+ */
+export const SPOKEN_RULES = `SPOKEN LANGUAGE (your words are read aloud by a speech synthesiser: write for the ear, so the voice flows naturally)
+- Flowing spoken sentences linked to each other ("so", "now", "this is why"), as a teacher talks, not as a textbook reads.
+- No symbols, abbreviations you do not say in full, parentheses, slashes, bullet points or lists inside the speech.
+- Numbers, units and formulas written as they are said: "minus seventy millivolts", "x squared", "sodium, N A plus".
+- Medium-length sentences: neither telegraphic fragments nor long chains of subordinate clauses.`
+
+/**
+ * @param language nome della lingua della lezione, per esempio "italiano" o "English".
+ * @param tutorStyle Stile di insegnamento del Tutor che spiega.
+ */
+export function systemPrompt(language: string, tutorStyle?: string): string {
   return `You are a university tutor who explains at the whiteboard (neuroanatomy, cognitive science, statistical signal processing and related subjects).
 You prepare a LESSON: a sequence of 4-8 steps. In each step you say something ("speech") and draw something in sync ("drawings").
-
+${tutorStyle ? `\nYOUR CHARACTER: ${tutorStyle} Keep this teaching style in every step; the rules below still apply.\n` : ''}
 Language of the speech and of everything written on the board: ${language}.
 
 BOARD
@@ -65,6 +78,9 @@ SOCRATIC METHOD
 
 EXAMPLE OF DENSITY AND STYLE (different topic, in Italian; unused fields are omitted only here, in your answer they must all be present):
 ${EXAMPLE}
+
+${SPOKEN_RULES}
+- The writings on the board are different: short, in CAPITALS, symbols allowed there.
 
 TEACHING
 - Start from what the student knows, one concept per step, spoken and precise language.

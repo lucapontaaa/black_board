@@ -42,6 +42,14 @@ describe('impostazioni salvate', () => {
     expect(loadSettings(storage)).toEqual(settings)
   })
 
+  it('ricorda l’ultimo Tutor scelto; un valore sconosciuto torna a quello predefinito', () => {
+    const storage = memoryStorage()
+    saveSettings(withGemini({ tutor: 'sara' }), storage)
+    expect(loadSettings(storage).tutor).toBe('sara')
+    storage.setItem('black_board.settings.v1', JSON.stringify({ tutor: 'gandalf' }))
+    expect(loadSettings(storage).tutor).toBe('marta')
+  })
+
   it('se lo Studente non vuole, la chiave non viene salvata', () => {
     const storage = memoryStorage()
     saveSettings(withGemini({ rememberKey: false }), storage)
@@ -122,7 +130,7 @@ describe('domanda', () => {
       <QuestionScreen
         strings={t}
         available={[{ provider, apiKey: 'k' }]}
-        initial={{ question: 'q', file, languageCode: 'it-IT' }}
+        initial={{ question: 'q', file, languageCode: 'it-IT', tutor: 'marta' }}
         onSubmit={() => undefined}
         onOpenSettings={() => undefined}
         onBack={() => undefined}

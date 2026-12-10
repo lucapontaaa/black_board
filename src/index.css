@@ -447,3 +447,47 @@ body {
 .figure-source-list dd {
   margin: 0;
 }
+
+/* Tutor: scelta nella Domanda, nome nella lezione, "rispiegamelo" con un altro Tutor */
+.tutor-choice {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  gap: 0.6rem;
+}
+.tutor-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 0.7rem 0.8rem;
+  border: 1px solid #d8d4c8;
+  border-radius: 10px;
+  background: #fff;
+  cursor: pointer;
+  font-size: 0.9rem;
+}
+.tutor-card input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.tutor-card span {
+  color: #555;
+  line-height: 1.35;
+}
+.tutor-card.selected {
+  border-color: #1f1f1f;
+  box-shadow: 0 0 0 1px #1f1f1f;
+}
+.tutor-card:focus-within {
+  outline: 2px solid #3b6fd8;
+  outline-offset: 2px;
+}
+.lesson-tutor {
+  font-weight: 600;
+  white-space: nowrap;
+}
+.lesson-end .again {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}

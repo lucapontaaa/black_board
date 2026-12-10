@@ -1,6 +1,7 @@
 // Impostazioni dello Studente, salvate nel browser (localStorage).
 // La Chiave si salva solo se lo Studente lascia attivo "ricorda la chiave"; altrimenti vive in memoria.
 import { PROVIDERS, type ProviderAccess, type ProviderId } from '../ai/index.ts'
+import { DEFAULT_TUTOR, isTutorId, type TutorId } from '../tutors/index.ts'
 
 // Nessun servizio predefinito: lo Studente mette le chiavi dei servizi che vuole,
 // e per ogni compito si usa il più adatto fra questi (vedi ai/routing.ts).
@@ -14,6 +15,8 @@ export interface Settings {
   lessonLanguage: string
   /** Metodo socratico attivo all'apertura delle lezioni. */
   socratic: boolean
+  /** L'ultimo Tutor scelto, proposto per la prossima lezione. */
+  tutor: TutorId
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -22,6 +25,7 @@ export const DEFAULT_SETTINGS: Settings = {
   rememberKey: true,
   lessonLanguage: 'it-IT',
   socratic: false,
+  tutor: DEFAULT_TUTOR,
 }
 
 const STORAGE_KEY = 'black_board.settings.v1'
@@ -53,6 +57,7 @@ export function loadSettings(storage: KeyValueStorage | null = browserStorage())
       rememberKey: data.rememberKey !== false,
       lessonLanguage: typeof data.lessonLanguage === 'string' ? data.lessonLanguage : DEFAULT_SETTINGS.lessonLanguage,
       socratic: data.socratic === true,
+      tutor: isTutorId(data.tutor) ? data.tutor : DEFAULT_TUTOR,
     }
   } catch {
     return { ...DEFAULT_SETTINGS }

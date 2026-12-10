@@ -71,7 +71,7 @@ describe('prompt di sistema', () => {
   })
 
   it("contiene una lezione d'esempio valida, con le ancore tutte nel parlato", () => {
-    const json = systemPrompt('italiano').split('in your answer they must all be present):\n')[1].split('\n\nTEACHING')[0]
+    const json = systemPrompt('italiano').split('in your answer they must all be present):\n')[1].split('\n\nSPOKEN LANGUAGE')[0]
     const example = parseLesson(JSON.parse(json))
     expect(example.steps).toHaveLength(3)
     expect(example.steps.filter((s) => s.isKey)).toHaveLength(1)
@@ -339,5 +339,14 @@ describe('figure e parti', () => {
 
   it('il prompt elenca la Libreria', () => {
     expect(systemPrompt('italiano')).toContain('- brain-sagittal: Brain, midsagittal section')
+  })
+})
+
+describe('Tutor e parlato nel prompt', () => {
+  it('aggiunge il personaggio del Tutor e le regole del parlato', () => {
+    const p = systemPrompt('italiano', 'You are Leo, an INTUITIVE tutor.')
+    expect(p).toContain('YOUR CHARACTER: You are Leo, an INTUITIVE tutor.')
+    expect(p).toContain('SPOKEN LANGUAGE')
+    expect(systemPrompt('italiano')).not.toContain('YOUR CHARACTER')
   })
 })

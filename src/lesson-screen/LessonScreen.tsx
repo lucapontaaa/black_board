@@ -9,6 +9,7 @@ import { SocraticPanel } from '../socratic/SocraticPanel.tsx'
 import { NotUnderstoodPanel } from '../side-sheet/NotUnderstoodPanel.tsx'
 import { SideSheetBoard } from '../side-sheet/SideSheetBoard.tsx'
 import type { Strings } from '../strings.ts'
+import { nextTutor, TUTORS, tutorById, type Tutor, type TutorId } from '../tutors/index.ts'
 import { useLessonPlayer } from './useLessonPlayer.ts'
 import { canGoNext, captionParts, mainAction, planItemState } from './view.ts'
 import './LessonScreen.css'
@@ -17,6 +18,8 @@ export interface LessonScreenProps {
   lesson: PlayableLesson
   /** Codice della lingua della lezione, per esempio "it-IT". */
   lang: string
+  /** Il Tutor che spiega: voce, velocità e nome. Senza, quello predefinito. */
+  tutor?: Tutor
   strings: Strings
   onBack?: () => void
   /**
@@ -35,8 +38,8 @@ export interface LessonScreenProps {
   startAtStep?: number
   /** A fine lezione: "Ripassa". Senza, il pulsante non compare. */
   onReview?: () => void
-  /** A fine lezione: "Rispiegamelo in un altro modo" (con il Servizio IA). */
-  onReexplain?: () => void
+  /** A fine lezione: "Rispiegamelo in un altro modo" con il Tutor scelto (con il Servizio IA). */
+  onReexplain?: (tutor: TutorId) => void
 }
 
 export interface SideSheetResult {
@@ -55,7 +58,9 @@ export function LessonScreen(props: LessonScreenProps) {
   const abortRef = useRef<AbortController | null>(null)
   const svgRef = useRef<SVGSVGElement>(null)
   const [socratic, setSocratic] = useState(props.socratic ?? false)
-  const p = useLessonPlayer(svgRef, lesson, lang, socratic)
+  const tutor = props.tutor ?? tutorById(undefined)
+  const [againTutor, setAgainTutor] = useState<TutorId>(() => nextTutor(tutor.id).id)
+  const p = useLessonPlayer(svgRef, lesson, lang, tutor, socratic)
   const hasKeySteps = lesson.steps.some((s) => s.key)
   const state = p.state
   const step = state && state.step >= 0 ? lesson.steps[state.step] : null
@@ -138,6 +143,9 @@ export function LessonScreen(props: LessonScreenProps) {
 
       <main className="lesson-main">
         <div className="lesson-toolbar">
+          <span className="lesson-tutor" title={t[`tutor.${tutor.id}.desc`]}>
+            {tutor.emoji} {tutor.name}
+          </span>
           <button type="button" className="primary" onClick={runMain} disabled={action === 'none'}>
             {mainLabel}
           </button>
@@ -229,6 +237,7 @@ export function LessonScreen(props: LessonScreenProps) {
             <SideSheetBoard
               sheet={sheet.result.sheet}
               lang={lang}
+              tutor={tutor}
               strings={t}
               resumeTitle={lesson.steps[sheet.result.resumeFromStep]?.title ?? ''}
               onClose={() => {
@@ -268,9 +277,21 @@ export function LessonScreen(props: LessonScreenProps) {
                 </button>
               )}
               {props.onReexplain && (
-                <button type="button" title={t['end.againHint']} onClick={props.onReexplain}>
-                  {t['end.again']}
-                </button>
+                <span className="again">
+                  <button type="button" title={t['end.againHint']} onClick={() => props.onReexplain?.(againTutor)}>
+                    {t['end.again']}
+                  </button>
+                  <label>
+                    {t['end.againWith']}{' '}
+                    <select value={againTutor} onChange={(e) => setAgainTutor(e.target.value as TutorId)}>
+                      {TUTORS.map((x) => (
+                        <option key={x.id} value={x.id}>
+                          {x.emoji} {x.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </span>
               )}
             </div>
           )}
