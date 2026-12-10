@@ -14,6 +14,8 @@ describe('piano della lezione', () => {
   it('segna il passo corrente, quelli fatti e quelli da fare', () => {
     const s = state({ step: 2, doneSteps: [0, 1] })
     expect([0, 1, 2, 3].map((i) => planItemState(i, s))).toEqual(['done', 'done', 'current', 'todo'])
+    const end = { ...s, status: 'finished' as const }
+    expect(planItemState(2, end)).toBe('done')
   })
 })
 

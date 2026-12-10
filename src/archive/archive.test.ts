@@ -2,7 +2,7 @@ import { IDBFactory } from 'fake-indexeddb'
 import { describe, expect, it } from 'vitest'
 import { FORMAT_VERSION, SAMPLE_LESSON } from '../format/index.ts'
 import { SAMPLE_REVIEW } from '../review/index.ts'
-import { attachmentBytes, exportLesson, fileName, importLesson, LessonFileError } from './file.ts'
+import { attachmentBytes, exportLesson, fileName, importLesson, LessonFileError, sameLesson } from './file.ts'
 import type { LessonRecord } from './record.ts'
 import { IndexedDbStore, MemoryStore } from './store.ts'
 
@@ -111,5 +111,13 @@ describe.each([
     await store.put(record({ question: 'cambiata' }))
     expect(await store.list()).toHaveLength(1)
     expect((await store.get('a'))?.question).toBe('cambiata')
+  })
+})
+
+describe('stessa lezione', () => {
+  it('riconosce un file già importato, non una lezione diversa', () => {
+    const original = record()
+    expect(sameLesson(original, importLesson(exportLesson(original, false)))).toBe(true)
+    expect(sameLesson(original, { ...original, question: 'Un’altra domanda?' })).toBe(false)
   })
 })

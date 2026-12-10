@@ -7,6 +7,7 @@ export {
   exportLesson,
   fileName,
   importLesson,
+  sameLesson,
   type LessonFile,
 } from './file.ts'
 export { IndexedDbStore, MemoryStore, type LessonStore } from './store.ts'
