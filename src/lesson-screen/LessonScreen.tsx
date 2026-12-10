@@ -1,6 +1,7 @@
 // Schermata Lezione, "quaderno a passi": piano a sinistra, Lavagna al centro, parlato sotto.
 import { useEffect, useRef, useState } from 'react'
 import { BOARD_HEIGHT, BOARD_WIDTH } from '../board/index.ts'
+import { FigureCredits } from '../figures-screen/FigureCredits.tsx'
 import type { PlayableLesson } from '../format/index.ts'
 import type { PlayerMode } from '../player/index.ts'
 import type { Evaluation } from '../socratic/dialogue.ts'
@@ -238,6 +239,8 @@ export function LessonScreen(props: LessonScreenProps) {
             />
           )}
         </div>
+
+        <FigureCredits strings={t} figureIds={state ? lesson.steps.slice(0, state.step + 1).flatMap((s) => s.figures) : []} />
 
         <div className="lesson-caption" aria-live="polite">
           {state?.status === 'socratic' && step?.key ? (

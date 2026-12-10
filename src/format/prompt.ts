@@ -1,30 +1,29 @@
 // Prompt di sistema per generare una Lezione. La lezione d'esempio mostra densità e stile attesi
 // (nel prototipo, senza esempio, i modelli producevano lavagne con poche scritte in colonna).
+import { figuresForPrompt } from '../figures/index.ts'
 
 const EXAMPLE = `{"title":"Il neurone","steps":[
  {"title":"Il corpo cellulare","endsWithQuestion":false,"isKey":false,"speech":"Il neurone ha un corpo cellulare, il soma, da cui partono i dendriti che ricevono i segnali.","drawings":[
   {"type":"text","at":"neurone","id":"t","text":"IL NEURONE","size":"title","x":0.7,"y":1.1,"color":"black"},
   {"type":"box","at":"neurone","target":"t","color":"red"},
-  {"type":"shape","at":"soma,","color":"black","fill":"pink","points":[{"x":3.2,"y":4.3},{"x":3.5,"y":3.7},{"x":4.1,"y":3.5},{"x":4.7,"y":3.8},{"x":4.9,"y":4.4},{"x":4.7,"y":5.1},{"x":4.1,"y":5.4},{"x":3.5,"y":5.2}]},
-  {"type":"label","at":"soma,","text":"SOMA","color":"blue","x":3.4,"y":7.0,"x2":4.0,"y2":5.45},
-  {"type":"curve","at":"dendriti","color":"black","points":[{"x":3.3,"y":3.9},{"x":2.6,"y":3.2},{"x":2.0,"y":3.0}]},
-  {"type":"curve","at":"dendriti","color":"black","points":[{"x":3.2,"y":4.8},{"x":2.4,"y":5.3},{"x":1.9,"y":5.9}]},
-  {"type":"label","at":"ricevono","text":"DENDRITI","color":"blue","x":0.8,"y":2.3,"x2":2.1,"y2":3.0}]},
+  {"type":"figure","at":"neurone","id":"n","text":"neuron","x":2.0,"y":2.0,"w":9.0,"color":"black"},
+  {"type":"part","at":"soma,","target":"soma","fill":"pink","color":"black"},
+  {"type":"label","at":"soma,","text":"SOMA","target":"soma","color":"blue","x":3.0,"y":8.4},
+  {"type":"label","at":"ricevono","text":"DENDRITI","target":"dendrites","color":"blue","x":0.5,"y":7.6}]},
  {"title":"Assone e mielina","endsWithQuestion":false,"isKey":true,
   "socraticQuestion":"Se il segnale deve viaggiare veloce lungo un filo lungo, cosa converrebbe mettergli attorno?",
   "expectedAnswer":"Un isolante: la guaina mielinica, che fa saltare il segnale da un nodo di Ranvier al successivo.",
   "hint":"Pensa ai cavi elettrici di casa: cosa li ricopre e perché?",
   "speech":"Dal soma parte l'assone, avvolto dalla guaina mielinica, interrotta dai nodi di Ranvier.","drawings":[
-  {"type":"curve","at":"assone,","color":"black","points":[{"x":4.9,"y":4.5},{"x":8.0,"y":4.5},{"x":12.5,"y":4.5}]},
-  {"type":"rect","at":"guaina","color":"black","fill":"yellow","x":5.6,"y":4.25,"w":1.3,"h":0.5},
-  {"type":"rect","at":"mielinica,","color":"black","fill":"yellow","x":7.3,"y":4.25,"w":1.3,"h":0.5},
-  {"type":"label","at":"guaina","text":"GUAINA MIELINICA","color":"blue","x":6.6,"y":3.2,"x2":7.9,"y2":4.2},
-  {"type":"label","at":"Ranvier.","text":"NODO DI RANVIER","color":"red","x":6.0,"y":6.6,"x2":7.1,"y2":4.6}]},
+  {"type":"label","at":"assone,","text":"ASSONE","target":"axon","color":"blue","x":10.4,"y":8.0},
+  {"type":"part","at":"guaina","target":"myelin-sheath","fill":"yellow","color":"black"},
+  {"type":"label","at":"guaina","text":"GUAINA MIELINICA","target":"myelin-sheath","color":"blue","x":6.0,"y":1.6},
+  {"type":"label","at":"Ranvier.","text":"NODO DI RANVIER","target":"node-of-ranvier","color":"red","x":6.6,"y":8.5}]},
  {"title":"Le funzioni","endsWithQuestion":false,"isKey":false,"speech":"In sintesi il neurone riceve, integra e trasmette.","drawings":[
-  {"type":"text","at":"riceve,","text":"RICEVE","color":"green","x":11.0,"y":6.4},
-  {"type":"text","at":"integra","text":"INTEGRA","color":"green","x":11.0,"y":7.0},
-  {"type":"text","at":"trasmette.","text":"TRASMETTE","color":"green","x":11.0,"y":7.6},
-  {"type":"brace","at":"trasmette.","text":"FUNZIONI","color":"green","x":13.2,"y":6.0,"y2":7.8}]}]}`
+  {"type":"text","at":"riceve,","text":"RICEVE","color":"green","x":11.6,"y":6.4},
+  {"type":"text","at":"integra","text":"INTEGRA","color":"green","x":11.6,"y":7.0},
+  {"type":"text","at":"trasmette.","text":"TRASMETTE","color":"green","x":11.6,"y":7.6},
+  {"type":"brace","at":"trasmette.","text":"FUNZIONI","color":"green","x":13.8,"y":6.0,"y2":7.8}]}]}`
 
 /** @param language nome della lingua della lezione, per esempio "italiano" o "English". */
 export function systemPrompt(language: string): string {
@@ -47,6 +46,14 @@ STYLE (marker on a white board, like the diagrams of an anatomy video course)
 - Short writings in CAPITALS. Title with size "title" and a red "box" around it.
 - Colours: key terms in blue; synonyms, values and notes in red; processes or questions in green; structures in black.
 - Points of a curve or shape are in board coordinates: compute them carefully so the figure is proportionate and recognisable.
+
+FIGURE LIBRARY
+- When the topic needs one of these structures, draw it with "figure" instead of a hand-made "shape": it is an accurate drawing.
+- Proportions are fixed: with width w the height is w × the ratio below. Leave room around it for the labels.
+- Name its parts with "label" and "target" = the part id: write the label text yourself, in the lesson language; the arrow points at the part on its own.
+- Use "part" to highlight a part while you talk about it.
+- If no figure fits, draw the structure by hand with "shape" and "curve" as usual.
+${figuresForPrompt()}
 
 SYNC
 - Every drawing has "at": a word copied EXACTLY from the "speech" of the same step (same capitals, accents and attached punctuation). The drawing appears when the tutor says it, so pick the word that names what you draw.

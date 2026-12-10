@@ -27,11 +27,16 @@ const drawing = {
         'brace: vertical curly brace from (x,y) to (x,y2) grouping the lines on its left; "text" is written right of its tip. ' +
         'axes: cartesian axes with the origin at (x,y), length w to the right and h upwards; "text" = "X AXIS NAME|Y AXIS NAME". ' +
         'ellipse: centre (x,y), width w, height h. rect: corner (x,y), w, h. ' +
-        'curve: smooth open line through the points (signals, paths). shape: closed outline through the points (organs, cells, structures).',
+        'curve: smooth open line through the points (signals, paths). shape: closed outline through the points (organs, cells, structures). ' +
+        'figure: a ready-made drawing from the FIGURE LIBRARY, "text" = its id, top-left corner at (x,y), width w (height follows its proportions), "id" = a name for it. ' +
+        'part: highlights a part of a figure already on the board with a light fill, "target" = the part id.',
     },
     at: { type: 'string', description: 'A word copied EXACTLY from this step\'s "speech": the drawing starts when the tutor says it.' },
     id: { type: 'string', description: 'Short name if a box/underline will refer to it, otherwise "".' },
-    text: { type: 'string', description: 'For text, label, brace and axes: in CAPITALS, short (max ~28 characters). Otherwise "".' },
+    text: {
+      type: 'string',
+      description: 'For text, label, brace and axes: in CAPITALS, short (max ~28 characters). For figure: the figure id from the library. Otherwise "".',
+    },
     size: { type: 'string', enum: Object.keys(TEXT_SIZES) },
     x: { type: 'number' },
     y: { type: 'number' },
@@ -41,7 +46,12 @@ const drawing = {
     h: { type: 'number' },
     color: { type: 'string', enum: Object.keys(INK) },
     fill: { type: 'string', enum: ['none', ...Object.keys(FILL)], description: 'Hatched fill for ellipse, rect, shape.' },
-    target: { type: 'string', description: 'For box/underline: the id of the writing to highlight. Otherwise "".' },
+    target: {
+      type: 'string',
+      description:
+        'For box/underline: the id of the writing to highlight. For part, and for a label naming a part of a figure: the part id ' +
+        '(the arrow then points at the part by itself, x2/y2 are ignored). Otherwise "".',
+    },
     points: { type: 'array', items: point, description: 'For curve and shape: 3 to 40 points. Otherwise [].' },
   },
 } as const

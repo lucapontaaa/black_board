@@ -261,3 +261,83 @@ describe('scritte sovrapposte', () => {
     expect(warnings.filter((w) => w.message.includes('copriva') || w.message.includes('sovrappone'))).toEqual([])
   })
 })
+
+// --- Figure della Libreria -----------------------------------------------------------------
+describe('figure e parti', () => {
+  const speech = 'Ecco il neurone con il suo soma.'
+  const figureStep = (...more: Partial<Drawing>[]) =>
+    step({ speech, drawings: [drawing({ type: 'figure', at: 'neurone', text: 'neuron', x: 2, y: 2, w: 8 }), ...more.map(drawing)] })
+
+  it('una figura diventa un tratto a mano nella sua posizione e scala', () => {
+    const { lesson: playable, warnings } = toPlayable(lesson(figureStep()))
+    const op = playable.steps[0].ops[0].op
+    expect(op.type).toBe('sketch')
+    if (op.type !== 'sketch') return
+    const xs = op.strokes.flatMap((s) => s.points.map((p) => p[0]))
+    expect(Math.min(...xs)).toBeCloseTo(200, 0)
+    expect(Math.max(...xs)).toBeGreaterThan(990)
+    expect(Math.max(...xs)).toBeLessThanOrEqual(1000)
+    expect(playable.steps[0].figures).toEqual(['neuron'])
+    expect(warnings.filter((w) => w.step === 0 && /figura/.test(w.message))).toEqual([])
+  })
+
+  it('una figura che non c’è viene saltata con un avviso', () => {
+    const l = lesson(step({ speech, drawings: [drawing({ type: 'figure', at: 'neurone', text: 'heart', w: 5 })] }))
+    expect(toPlayable(l).lesson.steps[0].ops).toEqual([])
+    expect(messages(l)).toContain('La figura "heart" non è nella Libreria: saltata.')
+  })
+
+  it('una figura troppo grande o fuori posto torna dentro la lavagna', () => {
+    const l = lesson(step({ speech, drawings: [drawing({ type: 'figure', at: 'neurone', text: 'brain-sagittal', x: 12, y: 3, w: 12 })] }))
+    const op = toPlayable(l).lesson.steps[0].ops[0].op
+    if (op.type !== 'sketch') throw new Error('atteso un tratto')
+    const all = op.strokes.flatMap((s) => s.points)
+    expect(Math.max(...all.map((p) => p[1]))).toBeLessThanOrEqual(900)
+    expect(Math.max(...all.map((p) => p[0]))).toBeLessThanOrEqual(1600)
+    expect(messages(l)).toContain('La figura "brain-sagittal" usciva dalla lavagna: riportata dentro.')
+  })
+
+  it("un'etichetta con target punta all'ancora della Parte, non a x2/y2", () => {
+    const l = lesson(figureStep({ type: 'label', at: 'soma.', text: 'NUCLEO', target: 'nucleus', x: 1, y: 8, x2: 15, y2: 1 }))
+    const arrow = toPlayable(l).lesson.steps[0].ops.map((o) => o.op).find((o) => o.type === 'arrow')
+    if (arrow?.type !== 'arrow') throw new Error('attesa una freccia')
+    // nucleo del neurone: ancora [326, 278] su 1000 → 2 + 326·8/1000 unità
+    expect(arrow.to[0]).toBeCloseTo((2 + (326 * 8) / 1000) * 100, 0)
+    expect(arrow.to[1]).toBeCloseTo((2 + (278 * 8) / 1000) * 100, 0)
+  })
+
+  it('la Parte si trova anche per nome, e "istanza.parte" sceglie la figura', () => {
+    const l = lesson(
+      step({
+        speech,
+        drawings: [
+          drawing({ type: 'figure', at: 'neurone', id: 'a', text: 'neuron', x: 0.5, y: 1, w: 5 }),
+          drawing({ type: 'figure', at: 'neurone', id: 'b', text: 'neuron', x: 9, y: 1, w: 5 }),
+          drawing({ type: 'label', at: 'soma.', text: 'A', target: 'a.Nucleo', x: 1, y: 8 }),
+          drawing({ type: 'label', at: 'soma.', text: 'B', target: 'nucleus', x: 10, y: 8 }),
+        ],
+      }),
+    )
+    const arrows = toPlayable(l).lesson.steps[0].ops.map((o) => o.op).filter((o) => o.type === 'arrow')
+    expect(arrows[0].type === 'arrow' && arrows[0].to[0]).toBeLessThan(800)
+    expect(arrows[1].type === 'arrow' && arrows[1].to[0]).toBeGreaterThan(800) // l'ultima figura
+  })
+
+  it('una Parte con regione si campisce, una senza regione diventa un’ellisse', () => {
+    const l = lesson(figureStep({ type: 'part', at: 'soma.', target: 'nucleus' }, { type: 'part', at: 'soma.', target: 'soma', fill: 'pink' }))
+    const ops = toPlayable(l).lesson.steps[0].ops.map((o) => o.op)
+    expect(ops[1]).toMatchObject({ type: 'sketch', fill: 'yellow' })
+    expect(ops[2]).toMatchObject({ type: 'ellipse', fill: 'pink' })
+  })
+
+  it('una Parte o un target che non esistono danno un avviso', () => {
+    const l = lesson(figureStep({ type: 'part', at: 'soma.', target: 'thalamus' }, { type: 'label', at: 'soma.', text: 'X', target: 'thalamus', x: 1, y: 8, x2: 3, y2: 3 }))
+    const m = messages(l)
+    expect(m).toContain('La parte "thalamus" non c\'è in nessuna figura sulla lavagna: saltata.')
+    expect(m).toContain('Etichetta "X": la parte "thalamus" non c\'è in nessuna figura sulla lavagna.')
+  })
+
+  it('il prompt elenca la Libreria', () => {
+    expect(systemPrompt('italiano')).toContain('- brain-sagittal: Brain, midsagittal section')
+  })
+})
