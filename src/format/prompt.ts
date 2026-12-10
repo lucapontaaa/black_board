@@ -65,6 +65,8 @@ FIGURE LIBRARY
 - Proportions are fixed: with width w the height is w × the ratio below. Leave room around it for the labels.
 - Name its parts with "label" and "target" = the part id: write the label text yourself, in the lesson language; the arrow points at the part on its own.
 - Use "part" to highlight a part while you talk about it.
+- NEVER draw your own arrows, lines, circles or shapes on top of a library figure, and never give a label x2/y2 inside it: you cannot see where things are in the drawing, so they would point at the wrong place. Use only "label" with "target" and "part". If what you need is not among its parts, say it in the speech or write it as text beside the figure, without an arrow.
+- Put the labels of a figure in a column beside it (left or right), one under the other, at least 0.6 apart, not on top of the figure.
 - If no figure fits, draw the structure by hand with "shape" and "curve" as usual.
 ${figuresForPrompt()}
 

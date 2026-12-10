@@ -2,6 +2,7 @@
 // ciascuna ancorata a una posizione nel parlato. Intanto controlla la qualità e raccoglie avvisi.
 import {
   estimateTextBox,
+  estimateTextWidth,
   labelArrowStart,
   braceTip,
   rectsOverlap,
@@ -135,7 +136,14 @@ interface PlacedFigure {
   x: number
   y: number
   scale: number
+  /** Il rettangolo occupato sulla lavagna, in px. */
+  box: Rect
 }
+
+const inside = (box: Rect, [x, y]: Point) => x >= box.x && x <= box.x + box.w && y >= box.y && y <= box.y + box.h
+
+/** La Figura sotto un punto della lavagna, se c'è. */
+const figureAt = (ctx: Context, point: Point) => [...ctx.figures.values()].find((f) => inside(f.box, point))
 
 /** Durata del disegno di una Figura intera e tratto del pennarello. */
 export const FIGURE_DRAW = { durationMs: 5000, width: 2.6, defaultWidthUnits: 7 } as const
@@ -192,18 +200,21 @@ function drawingToOps(d: Drawing, ctx: Context): BoardOp[] {
         if (!text) return []
         const x = X(d.x)
         const y = placeText(x, Y(d.y), text, size, ctx)
-        let to: Point = [X(d.x2), Y(d.y2)]
-        if (d.target.trim()) {
-          // una Parte di una Figura: la freccia la punta il sito, non l'IA
-          const found = resolvePart(d.target, ctx)
-          if (found) to = toBoard(found.placed, found.part.anchor)
-          else ctx.warn(`Etichetta "${text}": la parte "${d.target}" non c'è in nessuna figura sulla lavagna.`)
+        let to: Point | null = [X(d.x2), Y(d.y2)]
+        // una Parte di una Figura: la freccia la punta il sito, non l'IA. Senza "target" si prova il testo.
+        const found = d.target.trim() ? resolvePart(d.target, ctx) : ctx.figures.size > 0 ? resolvePart(d.text, ctx) : null
+        if (found) to = toBoard(found.placed, found.part.anchor)
+        else {
+          if (d.target.trim()) ctx.warn(`Etichetta "${text}": la parte "${d.target}" non c'è in nessuna figura sulla lavagna.`)
+          if (figureAt(ctx, to)) {
+            // l'IA non vede la figura: una freccia tirata a occhio punterebbe nel posto sbagliato
+            ctx.warn(`Etichetta "${text}": la freccia puntava a caso dentro una figura, tolta.`)
+            to = null
+          }
         }
         if (d.id) ctx.ids.add(d.id)
-        return [
-          { type: 'text', id: d.id || undefined, x, y, text, size, font: 'hand', color },
-          { type: 'arrow', from: labelArrowStart(x, y, text, size, to), to, color },
-        ]
+        const label: BoardOp = { type: 'text', id: d.id || undefined, x, y, text, size, font: 'hand', color }
+        return to ? [label, { type: 'arrow', from: labelArrowStart(x, y, text, size, to), to, color }] : [label]
       }
       case 'box':
       case 'underline':
@@ -212,14 +223,23 @@ function drawingToOps(d: Drawing, ctx: Context): BoardOp[] {
           return []
         }
         return [{ type: d.type, target: d.target, color }]
-      case 'arrow':
-        return [{ type: 'arrow', from: [X(d.x), Y(d.y)], to: [X(d.x2), Y(d.y2)], color }]
+      case 'arrow': {
+        const to: Point = [X(d.x2), Y(d.y2)]
+        if (figureAt(ctx, to)) return dropOnFigure('Freccia', ctx)
+        return [{ type: 'arrow', from: [X(d.x), Y(d.y)], to, color }]
+      }
       case 'brace': {
         const [x, y1, y2] = [X(d.x), Y(d.y), Y(d.y2)]
         const ops: BoardOp[] = [{ type: 'brace', x, y1, y2, color }]
         if (text) {
+          // la scritta va dopo la punta; se lì copre altro, prima della graffa
           const [tx, ty] = braceTip(x, y1, y2)
-          ops.push({ type: 'text', x: tx + 14, y: ty + size * 0.3, text, size, font: 'hand', color })
+          const baseline = ty + size * 0.3
+          const left = x - 14 - estimateTextWidth(text, size)
+          const spot = [tx + 14, left].find((cx) => cx >= 0 && !ctx.placed.some((r) => rectsOverlap(r, estimateTextBox(cx, baseline, text, size))))
+          const tx2 = spot ?? tx + 14
+          const ty2 = spot === undefined ? placeText(tx2, baseline, text, size, ctx) : (ctx.placed.push(estimateTextBox(tx2, baseline, text, size)), baseline)
+          ops.push({ type: 'text', x: tx2, y: ty2, text, size, font: 'hand', color })
         }
         return ops
       }
@@ -237,9 +257,13 @@ function drawingToOps(d: Drawing, ctx: Context): BoardOp[] {
         return ops
       }
       case 'ellipse':
+        if (figureAt(ctx, [X(d.x), Y(d.y)])) return dropOnFigure('Ellisse', ctx)
         return [{ type: 'ellipse', cx: X(d.x), cy: Y(d.y), w: d.w * PX_PER_UNIT, h: d.h * PX_PER_UNIT, fill, color }]
-      case 'rect':
-        return [{ type: 'rect', x: X(d.x), y: Y(d.y), w: d.w * PX_PER_UNIT, h: d.h * PX_PER_UNIT, fill, color }]
+      case 'rect': {
+        const [w, h] = [d.w * PX_PER_UNIT, d.h * PX_PER_UNIT]
+        if (figureAt(ctx, [X(d.x) + w / 2, Y(d.y) + h / 2])) return dropOnFigure('Rettangolo', ctx)
+        return [{ type: 'rect', x: X(d.x), y: Y(d.y), w, h, fill, color }]
+      }
       case 'curve':
       case 'shape': {
         const closed = d.type === 'shape'
@@ -248,6 +272,10 @@ function drawingToOps(d: Drawing, ctx: Context): BoardOp[] {
           return []
         }
         const points = d.points.map((p): Point => [X(p.x), Y(p.y)])
+        // una linea che attraversa la figura conta come disegnata sopra: basta il punto medio
+        const middle = points[Math.floor(points.length / 2)]
+        const center: Point = [points.reduce((s, p) => s + p[0], 0) / points.length, points.reduce((s, p) => s + p[1], 0) / points.length]
+        if (figureAt(ctx, center) || figureAt(ctx, middle)) return dropOnFigure(closed ? 'Forma' : 'Curva', ctx)
         return [{ type: 'curve', points, closed, fill: closed ? fill : undefined, color }]
       }
       case 'figure': {
@@ -267,8 +295,10 @@ function drawingToOps(d: Drawing, ctx: Context): BoardOp[] {
         if (Math.abs(x - d.x) > 0.05 || Math.abs(y - d.y) > 0.05 || w < (d.w > 0 ? d.w : FIGURE_DRAW.defaultWidthUnits)) {
           ctx.warn(`La figura "${figure.id}" usciva dalla lavagna: riportata dentro.`)
         }
-        const placedFigure: PlacedFigure = { figure, x: x * PX_PER_UNIT, y: y * PX_PER_UNIT, scale: (w * PX_PER_UNIT) / figure.width }
+        const box: Rect = { x: x * PX_PER_UNIT, y: y * PX_PER_UNIT, w: w * PX_PER_UNIT, h: h * PX_PER_UNIT }
+        const placedFigure: PlacedFigure = { figure, x: box.x, y: box.y, scale: box.w / figure.width, box }
         ctx.figures.set(d.id.trim() || figure.id, placedFigure)
+        ctx.placed.push(box) // le scritte non ci vanno sopra
         ctx.stepFigures.push(figure.id)
         const strokes = figure.strokes.map((s) => ({ points: pairs(s.points).map((p) => toBoard(placedFigure, p)), closed: s.closed }))
         return [{ type: 'sketch', strokes, width: FIGURE_DRAW.width, durationMs: FIGURE_DRAW.durationMs, color }]
@@ -294,6 +324,12 @@ function drawingToOps(d: Drawing, ctx: Context): BoardOp[] {
 
   if (outOfBounds) ctx.warn(`Un disegno (${d.type}) esce dalla lavagna: riportato dentro.`)
   return ops
+}
+
+/** Un disegno a mano libera sopra una Figura: l'IA non vede dove stanno le cose, quindi si toglie. */
+function dropOnFigure(what: string, ctx: Context): BoardOp[] {
+  ctx.warn(`${what} disegnata sopra una figura della Libreria: tolta (si usano solo le parti della figura).`)
+  return []
 }
 
 /**
